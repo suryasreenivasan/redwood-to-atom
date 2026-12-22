@@ -33,7 +33,7 @@ export function buildCell(quality, renderer) {
       if (i % 3 === 0) { const mp = c.c.clone().add(p.clone().multiplyScalar(.87).add(V((r() - .5) * 4, (r() - .5) * 4, (r() - .5) * 4))); if (mp.length() > 5) mito.push({ m: trs(mp, euler(r() * 6, r() * 6, 0), .8 + .4 * r()), d: [1, 1, 1, r()] }); } } }
   const skin = mat(e, { ...DOTS(renderer), frag: OUTSIDE }), close = c => { const a = c.m.elements; return Math.hypot(a[12], a[13], a[14]) < 26; };
   add(g, instances(lens, skin, chl.filter(close)), patches(chloroplastGeometry(6), skin, chl.filter(c => !close(c)), 30, 3, 30), instances(mg, mat(e, { frag: 'col=mix(vec3(.58,.36,.20),vec3(.76,.54,.33),vn3(vPos*4.)); wrap=.4; trans=.5; rough=.5;' }), mito));
-  const kern = instances(new THREE.SphereGeometry(1, 36, 24), mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, frag: 'float f=1.-abs(dot(n,v)); float s=fbm3(vObj*3.4+vData.a*9.); col=mix(vec3(.44,.30,.60),vec3(.70,.56,.86),smoothstep(.25,.75,s)); float nu=length(vObj-vec3(.22,.12,.30)+.1*s); col=mix(vec3(.30,.16,.46),col,smoothstep(.24,.42,nu)); col=mix(col,vec3(.80,.76,.90),pow(f,3.)*.7); alpha=.86+.14*f; wrap=.4; trans=.5; tint=vec3(1.,.85,1.1); rough=.5; spec=.4;' }), nuc);
+  const kern = instances(new THREE.SphereGeometry(1, 36, 24), mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, frag: 'float f=1.-abs(dot(n,v)); float s=fbm3(vObj*3.4+vData.a*9.); col=mix(vec3(.46,.33,.62),vec3(.61,.47,.76),smoothstep(.25,.75,s)); n=bump(n,s*.10); float nu=length(vObj-vec3(.22,.12,.30)+.1*s); col=mix(vec3(.30,.16,.46),col,smoothstep(.24,.42,nu)); col=mix(col,vec3(.80,.76,.90),pow(f,3.)*.7); alpha=.86+.14*f; wrap=.4; trans=.5; tint=vec3(1.,.85,1.1); rough=.5; spec=.4;' }), nuc);
   const shell = (list, frag, order) => { const m = instances(blob, mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, vert: 'float k=vn3(p*1.9+aData.w*31.)-.5; p*=1.+k*.13; ', frag }), list); m.renderOrder = order; m.userData.noShadow = true; return m; };
   add(g, kern, shell(vac, 'float f=1.-abs(dot(n,v)); if(f<.70) discard; col=vec3(.62,.78,.46); alpha=.18*smoothstep(.72,.97,f); spec=.5; rough=.35; trans=.5;', 2));
   // cell wall: clear, and brighter than anything else where you look along it, with the dark edge that bent light leaves beside it
@@ -49,7 +49,7 @@ export function buildChloroplast(quality, renderer) {
   const flow = x => .055 * (1 - Math.cos(1.45 * x)), lean = x => Math.atan(.055 * 1.45 * Math.sin(1.45 * x)); // everything follows the curve of the chloroplast
   // two envelope membranes; the cut edge shows both as pale lines
   const LINE = w => `float cl=(uCut-vPos.z)/max(fwidth(vPos.z),1e-4),ew=1.-smoothstep(${w},${w}+1.2,cl); if(uCut<1.8){ col=mix(col,vec3(.60,.74,.38),ew); }`;
-  add(g, shell(1, `if(vPos.z>uCut) discard; if(front){${OUTSIDE}} else { col=vec3(.25,.40,.13)*(.75+.5*fbm3(vPos*9.)); rough=.8; spec=.3; } ${LINE('1.6')}`));
+  add(g, shell(1, `if(vPos.z>uCut) discard; if(front){${OUTSIDE} col*=.74;} else { col=vec3(.25,.40,.13)*(.75+.5*fbm3(vPos*9.)); rough=.8; spec=.3; } ${LINE('1.6')}`));
   add(g, shell(.972, `if(vPos.z>uCut||front) discard; col=vec3(.27,.42,.16)*(.75+.5*fbm3(vPos*9.)); rough=.8; spec=.3; ${LINE('1.4')}`));
   const inside = (x, y, z, k) => (x / CHL.x) ** 2 + Math.pow(Math.abs((y + .05) / (CHL.y * (1 + .1 * x / CHL.x))), 2.27) + (z / CHL.z) ** 2 < k;
   const starch = [{ p: V(-1.32, .22, -.1), s: V(.52, .2, .34) }, { p: V(1.36, -.38, -.12), s: V(.40, .15, .3) }], grana = [{ x: 0, y: -.0129, z: -.25, r: .25, h: .217 }];
