@@ -4,7 +4,8 @@
 const rad = Math.PI / 180, sub = (a, b) => a.map((v, i) => v - b[i]), plus = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
 const len = a => Math.hypot(...a), unit = a => a.map(v => v / len(a)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-export function buildChlorophyll() {
+export function buildChlorophyll(T = {}) {
+  const { a = 290, b = 240, c = 65, m = -66, e = 185, p3 = 232, p5 = 108 } = T; // side-chain twists, chosen so that nothing collides
   const atoms = [], bonds = [], id = {};
   const put = (name, el, p) => { id[name] = atoms.length; atoms.push({ name, el, p }); return name; };
   const P = n => atoms[id[n]].p, bond = (a, b, order = 1) => bonds.push([id[a], id[b], order]);
@@ -30,12 +31,12 @@ export function buildChlorophyll() {
   grow('C81', 'C', 'C8', out('C8'), 1.50); chain('C82', 'C', 'C7', 'C8', 'C81', 1.53, 113, 95);
   const up = (n, z) => plus(out(n).map(v => v * .58), [0, 0, z * .815]);
   grow('C181', 'C', 'C18', up('C18', 1), 1.53); grow('C171', 'C', 'C17', up('C17', -1), 1.54);
-  grow('C133', 'C', 'C132', up('C132', 1), 1.52); chain('O133', 'O', 'C131', 'C132', 'C133', 1.21, 124, 40, 2); chain('O134', 'O', 'C131', 'C132', 'C133', 1.34, 111, -140); chain('C134', 'C', 'C132', 'C133', 'O134', 1.45, 116, 180);
-  chain('C172', 'C', 'C18', 'C17', 'C171', 1.53, 113, 175); chain('C173', 'C', 'C17', 'C171', 'C172', 1.51, 112, 178); chain('O173', 'O', 'C171', 'C172', 'C173', 1.21, 125, 12, 2); chain('O174', 'O', 'C171', 'C172', 'C173', 1.34, 111, -168);
+  grow('C133', 'C', 'C132', up('C132', 1), 1.52); chain('O133', 'O', 'C131', 'C132', 'C133', 1.21, 124, e, 2); chain('O134', 'O', 'C131', 'C132', 'C133', 1.34, 111, e - 180); chain('C134', 'C', 'C132', 'C133', 'O134', 1.45, 116, 180);
+  chain('C172', 'C', 'C18', 'C17', 'C171', 1.53, 113, a); chain('C173', 'C', 'C17', 'C171', 'C172', 1.51, 112, b); chain('O173', 'O', 'C171', 'C172', 'C173', 1.21, 125, 12, 2); chain('O174', 'O', 'C171', 'C172', 'C173', 1.34, 111, -168);
   // phytol: a 16-carbon chain with four methyl branches, gently bent
   const t = ['C171', 'C172', 'C173', 'O174'], p = (n, l, a, d, o) => { chain('P' + n, 'C', ...t.slice(-3), l, a, d, o); t.push('P' + n); };
-  t.splice(0, 1); p(1, 1.45, 116, 178); p(2, 1.50, 111, 172); p(3, 1.34, 126, 128, 2); p(4, 1.51, 121, 180); p(5, 1.53, 113, 108); p(6, 1.53, 112, 176); p(7, 1.53, 113, 180); p(8, 1.53, 111, 172); p(9, 1.53, 114, 180); p(10, 1.53, 112, 68); p(11, 1.53, 113, 178); p(12, 1.53, 111, 174); p(13, 1.53, 114, 180); p(14, 1.53, 112, 184); p(15, 1.53, 113, 176); p(16, 1.53, 111, 172);
-  chain('P20', 'C', 'P1', 'P2', 'P3', 1.51, 123, 0); chain('P19', 'C', 'P5', 'P6', 'P7', 1.53, 111, 50); chain('P18', 'C', 'P9', 'P10', 'P11', 1.53, 111, -58); chain('P17', 'C', 'P13', 'P14', 'P15', 1.53, 111, 54);
+  t.splice(0, 1); p(1, 1.45, 116, 178); p(2, 1.50, 111, 172); p(3, 1.34, 126, p3, 2); p(4, 1.51, 121, 180); p(5, 1.53, 113, p5); p(6, 1.53, 112, 176); p(7, 1.53, 113, 180); p(8, 1.53, 111, 172); p(9, 1.53, 114, 180); p(10, 1.53, 112, c); p(11, 1.53, 113, 178); p(12, 1.53, 111, 174); p(13, 1.53, 114, 180); p(14, 1.53, 112, 184); p(15, 1.53, 113, 176); p(16, 1.53, 111, 172);
+  chain('P20', 'C', 'P1', 'P2', 'P3', 1.51, 123, 0); chain('P19', 'C', 'P5', 'P6', 'P7', 1.53, 111, m); chain('P18', 'C', 'P9', 'P10', 'P11', 1.53, 111, -58); chain('P17', 'C', 'P13', 'P14', 'P15', 1.53, 111, 54);
   // hydrogens fill the open bonds
   let h = 0; const H = (c, dir) => { const n = 'H' + ++h; put(n, 'H', plus(P(c), unit(dir), 1.09)); bond(c, n); };
   const heavy = atoms.filter(a => a.el === 'C').map(a => a.name);

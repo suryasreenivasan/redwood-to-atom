@@ -37,13 +37,13 @@ export function buildLeaf() {
  float h=dome*3.2+ring*5.5-st*9.*(1.-smoothstep(.2,1.05,el)*.4);
  vec3 waxc=vec3(.70,.79,.76); float cover=band*mix(.9,.6+.55*w,dc);
  col=mix(green*mix(1.,.55+.55*dome,dc),waxc,clamp(cover,0.,.92));
- col=mix(col,vec3(.70,.78,.74),ring*.55*ds); col*=mix(1.,.72+.28*dome,dc*.7);
+ col=mix(col,vec3(.70,.78,.74),ring*.55*ds); col*=mix(1.,.72+.28*dome,dc*.7); col*=mix(1.,.80+.40*vn2(q*1.7)*vn2(q*.6+3.)*1.6,band*(1.-smoothstep(.1,.6,px)));
  vec3 pit=mix(vec3(.24,.35,.20),vec3(.02,.05,.02),slit); col=mix(col,pit,st*mix(.12,.92,1.-smoothstep(1.2,5.5,px))*(1.-smoothstep(.8,1.1,el)));
- col*=1.-.16*exp(-pow((av-.17)/.05,2.)); n=bump(n,h*dc); n=waxBump(n,q,.55,2.6*band*(1.-st)*(1.-smoothstep(.15,.7,px))); spec=.10+.1*dc*(1.-band);
+ col*=1.-.16*exp(-pow((av-.17)/.05,2.)); n=bump(n,h*dc); n=waxBump(n,q,.55,1.35*band*(1.-st)*(1.-smoothstep(.15,.7,px))); spec=.10+.1*dc*(1.-band);
  emis=green*.16*max(0.,dot(-n,L)); ` })));
   // hero stoma: raised collar, sloping wall, two sunken guard cells and an open pore between them
   const ell = (a, b, z, n = 48) => Array.from({ length: n }, (_, i) => V(Math.cos(i / n * 6.2832) * a, Math.sin(i / n * 6.2832) * b, z));
-  const waxMat = mat(e, { head: BUMP + WAX, frag: `vec2 q=vPos.xy; float w=wax(q*.55+vPos.z*.4),f=wax(q*2.1+vPos.z); col=mix(vec3(.25,.37,.2),vec3(.72,.80,.77),clamp(.35+.75*w,0.,.95)*smoothstep(${(DEPTH - 13).toFixed(1)},${(DEPTH - 2).toFixed(1)},vPos.z)); n=waxBump(n,q+vPos.z*.7,.55,2.4); spec=.08;` });
+  const waxMat = mat(e, { head: BUMP + WAX, frag: `vec2 q=vPos.xy; float w=wax(q*.55+vPos.z*.4),f=wax(q*2.1+vPos.z); col=mix(vec3(.25,.37,.2),vec3(.72,.80,.77),clamp(.35+.75*w,0.,.95)*smoothstep(${(DEPTH - 13).toFixed(1)},${(DEPTH - 2).toFixed(1)},vPos.z)); n=waxBump(n,q+vPos.z*.7,.55,1.2); spec=.08;` });
   const collar = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ell(23.5, 17, DEPTH - 1.6), true), 96, 4.6, 14, true);
   const funnel = new THREE.CylinderGeometry(1, .78, 15, 64, 8, true); funnel.rotateX(Math.PI / 2); funnel.scale(21.5, 15, 1); funnel.translate(0, 0, DEPTH - 8.5);
   const gm = mat(e, { head: BUMP, frag: `float k=fbm3(vPos*.35); col=mix(vec3(.30,.44,.20),vec3(.46,.58,.33),k); float gr=vn3(vPos*.95+4.); col=mix(col,vec3(.17,.38,.11),smoothstep(.60,.76,gr)*.6); n=bump(n,k*.8); spec=.3; emis=col*.12;` });

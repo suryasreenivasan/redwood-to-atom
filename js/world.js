@@ -17,21 +17,21 @@ export const LEVELS = [
   { id: 'shoot', unit: 1e-3, build: buildShoot, alpha: H => logFade(.44, .24, H) * logFade(1.0e-3, 1.7e-3, H) },
   { id: 'cell', unit: um, build: buildCell, alpha: H => logFade(420 * um, 260 * um, H) * logFade(1.9 * um, 3.4 * um, H) },
   { id: 'chloroplast', unit: um, build: buildChloroplast, alpha: H => logFade(75 * um, 50 * um, H) * logFade(.40 * um, .70 * um, H),
-    tick: (g, H) => { g.userData.cut.value = .02 + 2.2 * logFade(4.6 * um, 11 * um, H); } },
+    tick: (g, H) => { g.userData.cut.value = .02 + 2.2 * logFade(5.6 * um, 11 * um, H); } },
   { id: 'leaf', unit: um, build: buildLeaf, alpha: H => logFade(9e-3, 5e-3, H) * (H > 34 * um ? 1 : 0) },
-  { id: 'granum', unit: nm, cov: 1, build: buildGranum, alpha: H => logFade(1.15 * um, .72 * um, H) * logFade(34 * nm, 54 * nm, H),
+  { id: 'granum', unit: nm, cov: 1, build: buildGranum, alpha: H => logFade(1.15 * um, .72 * um, H) * logFade(20 * nm, 31 * nm, H),
     tick: (g, H) => { g.userData.cut.value = 262 * logFade(.55 * um, .9 * um, H); } },
-  { id: 'membrane', unit: nm, build: buildMembrane, alpha: H => logFade(95 * nm, 56 * nm, H) * logFade(2.9 * nm, 4.4 * nm, H) },
-  { id: 'molecule', unit: A, cov: 1, build: buildMolecule, alpha: H => logFade(7.5 * nm, 4.6 * nm, H),
-    tick: (g, H, px) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, H); g.userData.env.uShrink.value = g.userData.cloud.value; const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .5; } },
+  { id: 'membrane', unit: nm, build: buildMembrane, alpha: H => logFade(56 * nm, 33 * nm, H) * logFade(3.4 * nm, 4.6 * nm, H) },
+  { id: 'molecule', unit: A, cov: 1, build: buildMolecule, alpha: H => logFade(6.6 * nm, 4.8 * nm, H),
+    tick: (g, H, px) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, H); g.userData.env.uShrink.value = g.userData.cloud.value; g.userData.dim.value = logFade(4.9 * nm, 3.1 * nm, H); const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .5; } },
 ];
 // Camera framing by view size: shift right, shift up (fractions of the view), look-down angle and turn (radians).
 const VIEW = [
   [150, 0, .10, .06, 0], [55, .0, .06, .02, 0], [12, -.04, 0, 0, 0], [2.5, -.03, .0, 0, 0], [.13, .0, -.02, .0, 0], [.018, 0, 0, .0, 0], [34 * um, 0, 0, 0, 0], [22 * um, 0, .17, .05, 0],
-  [6.2 * um, 0, 0, .10, -.05], [.62 * um, .0, -.02, .16, .10], [26 * nm, 0, 0, .12, .06], [2.75 * nm, .05, -.17, 0, 0], [.95 * nm, 0, 0, 0, 0], [.46 * nm, 0, 0, 0, 0]];
+  [4.6 * um, 0, -.03, .10, -.05], [.62 * um, .0, -.02, .16, .10], [26 * nm, 0, 0, .12, .06], [3.0 * nm, -.02, -.22, 0, 0], [.95 * nm, 0, 0, 0, 0], [.46 * nm, 0, 0, 0, 0]];
 // Backdrop: top colour, bottom colour, by view height.
 const SKY = [
-  [150, .80, .85, .85, .66, .73, .71], [14, .70, .77, .76, .55, .64, .61], [3, .50, .60, .57, .33, .43, .38], [.12, .30, .40, .35, .16, .24, .19], [2e-3, .26, .36, .30, .14, .22, .16],
+  [150, .80, .85, .85, .66, .73, .71], [14, .70, .77, .76, .55, .64, .61], [3, .70, .77, .76, .52, .61, .58], [.9, .42, .52, .48, .25, .34, .29], [.12, .30, .40, .35, .16, .24, .19], [2e-3, .26, .36, .30, .14, .22, .16],
   [2e-4, .46, .60, .30, .30, .44, .18], [20 * um, .46, .60, .30, .28, .42, .17], [6 * um, .22, .36, .15, .10, .19, .07], [.6 * um, .07, .15, .09, .035, .09, .055], [26 * nm, .04, .10, .09, .02, .055, .05], [2.6 * nm, .022, .042, .046, .010, .020, .022], [.5 * nm, .012, .020, .024, .004, .008, .010]];
 
 export class World {

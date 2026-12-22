@@ -5,7 +5,7 @@ import { TRUNK, barkFrag } from './foliage.js';
 
 const GROUND = -34;
 function boughTexture() { // drawn in code: one long bough seen from the side, trunk at the left, flat sprays hanging from it
-  const W = 1024, S = 512, c = document.createElement('canvas'); c.width = W; c.height = S; const x = c.getContext('2d'), r = rng(12); x.lineCap = 'round';
+  const W = 1024, S = 512, c = document.createElement('canvas'); c.width = W; c.height = S; const x = c.getContext('2d'), r = rng(12); c.width = W * 2; c.height = S * 2; x.scale(2, 2); x.lineCap = 'round';
   const shoot = (px, py, a, len, v0) => { x.strokeStyle = 'rgb(66,56,34)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * len, py + Math.sin(a) * len); x.stroke();
     for (let d = 2; d < len; d += 3.1) { const t = d / len, cx = px + Math.cos(a) * d, cy = py + Math.sin(a) * d, w = 10.5 * Math.sin(Math.PI * Math.min(1, .25 + t * .7));
       for (const s of [1, -1]) { const b = a + s * (.98 - .3 * t), v = v0 * (.7 + .5 * r()); x.strokeStyle = `rgb(${62 * v | 0},${88 * v | 0},${50 * v | 0})`; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(b) * w, cy + Math.sin(b) * w); x.stroke(); } } };
@@ -49,7 +49,7 @@ export function buildForest(quality) {
   const card = new THREE.PlaneGeometry(1, 1, 3, 1); card.translate(.5, -.27, 0);
   add(g, instances(card, mat(e, { uniforms: { map: { value: boughTexture() } }, head: 'uniform sampler2D map;', alphaToCoverage: true, wrap: .8,
     vert: 'p.z+=(p.y+.2)*p.x*.55*(aData.w>.5?1.:-1.); p.y+=sin(uTime*.7+aData.w*40.)*.012*p.x;',
-    frag: `vec4 t=texture2D(map,vUv); float lod=clamp(log2(max(fwidth(vUv.x)*1024.,1.))/5.,0.,1.); float th=mix(.42,.24,lod),w=fwidth(t.a)*.7+.03; alpha=smoothstep(th-w,th+w,t.a); if(alpha<.05) discard; col=t.rgb/max(t.a,.3)*vData.rgb*1.15; n=normalize(n*.7+vec3(0.,.62,.25)); spec=.02; ao=.62+.38*vUv.x; emis=vec3(.10,.13,.04)*vData.rgb*max(0.,1.-abs(dot(normalize(vN),v)))*.6;` }), cards));
+    frag: `vec4 t=texture2D(map,vUv); float lod=clamp(log2(max(fwidth(vUv.x)*2048.,1.))/5.,0.,1.); float th=mix(.42,.24,lod),w=fwidth(t.a)*.7+.03; alpha=smoothstep(th-w,th+w,t.a); if(alpha<.05) discard; col=t.rgb/max(t.a,.3)*vData.rgb*1.15; n=normalize(n*.7+vec3(0.,.62,.25)); spec=.02; ao=.62+.38*vUv.x; emis=vec3(.10,.13,.04)*vData.rgb*max(0.,1.-abs(dot(normalize(vN),v)))*.6;` }), cards));
   // forest floor
   const floor = new THREE.PlaneGeometry(900, 640, 110, 80); floor.rotateX(-Math.PI / 2); floor.translate(0, 0, -160); const p = floor.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, gy(p.getX(i), p.getZ(i))); floor.computeVertexNormals();
   add(g, new THREE.Mesh(floor, mat(e, { frag: 'if(n.y<0.) n=-n; float k=fbm2(vPos.xz*.35),k2=vn2(vPos.xz*3.); col=mix(vec3(.25,.165,.105),vec3(.17,.23,.085),smoothstep(.38,.6,k))*(.6+.7*k2); spec=0.;' })));
@@ -61,6 +61,6 @@ export function buildForest(quality) {
   add(man, new THREE.Mesh(body, cloth), new THREE.Mesh(l1, cloth), new THREE.Mesh(l2, cloth), new THREE.Mesh(head, mat(e, { frag: 'col=vec3(.5,.36,.28);' }))); man.position.set(px, gy(px, pz) + .3, pz); add(g, man);
   // shafts of light in the mist
   const beams = []; for (let i = 0; i < 9; i++) beams.push({ m: trs(V(-70 + i * 17 + r() * 8, 8, -28 - r() * 70), euler(0, 0, -.52), V(5 + r() * 9, 190, 1)), d: [1, 1, 1, r()] });
-  const b = instances(new THREE.PlaneGeometry(1, 1), mat(e, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, frag: 'float e1=sin(3.1416*vUv.x); alpha=.075*e1*e1*smoothstep(0.,.35,vUv.y)*(.5+.5*vn2(vec2(vUv.x*5.+vData.a*30.,uTime*.05))); gl_FragColor=vec4(vec3(1.,.97,.86),alpha*nf); return;' }), beams); b.renderOrder = 5; add(g, b);
+  const b = instances(new THREE.PlaneGeometry(1, 1), mat(e, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, frag: 'float e1=sin(3.1416*vUv.x); alpha=.12*e1*e1*smoothstep(0.,.35,vUv.y)*(1.-smoothstep(.35,.80,vUv.y))*(.5+.5*vn2(vec2(vUv.x*5.+vData.a*30.,uTime*.05))); gl_FragColor=vec4(vec3(1.,.97,.86),alpha*nf); return;' }), beams); b.renderOrder = 5; add(g, b);
   return g;
 }
