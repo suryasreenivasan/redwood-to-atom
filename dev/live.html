@@ -1,0 +1,20 @@
+<!doctype html><title>live</title><script>
+// What a visitor gets: opens the page itself (no ?still), flies from stop to stop and times every frame, with the quality level choosing itself.
+// ?p=/ or ?p=/dev/shots/base/ . A browser gives a hidden page no animation frames, so this supplies them: the next one comes when the GPU has
+// finished the last, and never sooner than a 60 Hz screen would. Writes dev/shots/live.txt: ms per frame, the slowest, and the level in use at each stop.
+(async () => {
+  const p = new URLSearchParams(location.search).get('p') || '/', html = await (await fetch(p)).text();
+  const hook = `<base href="${p}"><script>(()=>{ let q=[], last=0; const ch=new MessageChannel(), px=new Uint8Array(4), T0=performance.now(); window.TICKS=[];
+    window.requestAnimationFrame=f=>{ q.push(f); return q.length; };
+    ch.port1.onmessage=()=>{ const j=window.journey; if(j){ const gl=j.world.renderer.getContext(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px); } while(performance.now()-last<16.6); const now=performance.now(), l=q; q=[]; if(last) TICKS.push(now-last); last=now; for(const f of l) f(now); setTimeout(()=>0); ch.port2.postMessage(0); };
+    ch.port2.postMessage(0);
+    let i=-1, end=0, out={}, first=0, all=[], stage=0; const mean=a=>+(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1);
+    const step=()=>{ requestAnimationFrame(step); const j=window.journey, now=performance.now(); if(!j) return; if(!first){ first=now-T0; out.first=[Math.round(first),j.level]; } if(!document.body.dataset.ready) return;
+      j.view.tx=stage===1?.25*Math.sin(now/300):0; if(now<end) return;
+      if(stage===1){ const t=TICKS.splice(0); all.push(...t); out[j.STOPS[i].name]=[mean(t),Math.round(Math.max(...t)),j.level]; stage=2; end=now+900; return; }
+      if(++i>=j.stopD.length){ if(stage!==9){ stage=9; i=99; out.all=mean(all); out.size=[innerWidth,innerHeight,devicePixelRatio]; fetch('/shot?name=live.txt',{method:'POST',body:JSON.stringify(out)}); } return; }
+      stage=1; j.view.target=j.stopD[i]; TICKS.length=0; end=now+2500; };
+    step(); })()<\/script>`;
+  document.open(); document.write(html.replace('<head>', '<head>' + hook)); document.close();
+})();
+</script>

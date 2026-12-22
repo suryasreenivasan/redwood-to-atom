@@ -89,7 +89,7 @@ function adapt(raw) {
 /** Time two pictures of the forest and start at the level that should reach about 40 a second. */
 function startLevel() {
   const gl = world.renderer.getContext(), px = new Uint8Array(4), once = () => { const t = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
-  once(); const t = Math.min(once(), once()), full = ratioOf(0) ** 2; let l = 0; while (l < 4 && t * (.25 + .75 * ratioOf(l) ** 2 / full) > 25) l++; setLevel(l);
+  for (let i = 0; i < 4; i++) once(); const t = Math.min(once(), once(), once()), full = ratioOf(0) ** 2; let l = 0; while (l < 4 && t * (.12 + .88 * ratioOf(l) ** 2 / full) > 27) l++; setLevel(l);
 }
 resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); if (!frozen) startLevel(); label(); $('wait').classList.add('gone');
 // build the deeper levels in the background, nearest first

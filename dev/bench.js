@@ -35,3 +35,10 @@ export async function split(sizes, { w = 1366, h = 768, reps = 5 } = {}) {
   for (const s of sizes) { const t = [[], [], [], []]; W.resize(w, h, 1); one(s); for (let k = 0; k < reps; k++) { t[0].push(one(s)); W.fx = 0; t[1].push(one(s)); G.uBake.value = 1; t[2].push(one(s)); G.uBake.value = 0; W.fx = 2; } W.resize(64, 36, 1); one(s); for (let k = 0; k < reps; k++) t[3].push(one(s)); W.renderer.info.autoReset = false; W.renderer.info.reset(); W.render(s, 0); out[+s.toPrecision(3)] = [...t.map(best), Math.round(W.renderer.info.render.triangles / 1e3) + 'k', W.renderer.info.render.calls]; W.renderer.info.autoReset = true; await new Promise(r => setTimeout(r)); }
   W.resize(innerWidth, innerHeight, 1); j.freeze(false); return out;
 }
+/** Every quality level the page can pick, at every stop, in turn: { '1/2': { mean, each: [ms, ...] }, ... } (sharpness / effects). */
+export async function ladder({ w = 1366, h = 768, reps = 5, levels } = {}) {
+  const j = window.journey, W = j.world, gl = W.renderer.getContext(), px = new Uint8Array(4), r1 = x => +x.toFixed(1), out = {}; j.freeze(true);
+  const one = d => { const a = performance.now(); W.render(j.sizeOf(d), d * 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - a; };
+  for (const [ratio, fx] of levels || j.LEVELS) { W.fx = fx; W.resize(w, h, ratio); const each = []; for (const d of j.stopD) { one(d); const t = []; for (let k = 0; k < reps; k++) t.push(one(d)); each.push(r1(t.sort((a, b) => a - b)[reps >> 1])); await new Promise(r => setTimeout(r)); } out[`${ratio}/${fx}`] = { mean: r1(each.reduce((a, b) => a + b) / each.length), each }; }
+  W.fx = 2; W.resize(innerWidth, innerHeight, 1); j.freeze(false); return out;
+}
