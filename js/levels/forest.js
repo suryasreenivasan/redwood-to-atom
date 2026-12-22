@@ -18,7 +18,7 @@ const frondTexture = r => paint(r, 512, 128, `float x=uv.x,y=(uv.y-.5)*2.,ay=abs
 function leafTexture(renderer, e) {
   const r = rng(8), list = [], leaf = new THREE.CircleGeometry(1, 7); leaf.scale(1, .46, 1); leaf.translate(1, 0, 0);
   for (let i = 0; i < 620; i++) { const a = r() * 6.28, d = Math.sqrt(r()), x = Math.cos(a) * d * .88, y = Math.sin(a) * d * .82 - .04, top = clamp(.5 + y * .5 + r() * .3), v = .34 + .75 * top * (i / 620); list.push({ m: trs(V(x, y, i * .001), euler((r() - .5) * 1.4, (r() - .5) * 1.4, r() * 6.28), .055 + .045 * r()), d: [v * (.9 + .5 * r()), v, v * .7, r()] }); }
-  const m = instances(leaf, mat(e, { frag: 'col=mix(vec3(.13,.25,.06),vec3(.38,.50,.13),vData.a)*vData.rgb*(.85+.3*vUv.x);' }), list), o = { w: 256, h: 256, box: [-1, 1, -1, 1], depth: 3, clear: [.12, .20, .06] };
+  const m = instances(leaf, mat(e, { plain: true, frag: 'col=mix(vec3(.13,.25,.06),vec3(.38,.50,.13),vData.a)*vData.rgb*(.85+.3*vUv.x);' }), list), o = { w: 256, h: 256, box: [-1, 1, -1, 1], depth: 3, clear: [.12, .20, .06] };
   return { c: bake(renderer, [m], o), n: bake(renderer, [m], { ...o, kind: 2 }) };
 }
 /** Forest floor: red-brown needle litter with sorrel, whose leaves are three hearts. */
@@ -27,7 +27,7 @@ const floorTexture = r => paint(r, 1024, 1024, `vec3 c=mix(vec3(.17,.095,.060),v
   o=vec4(c,cover);`, { head: TILE });
 
 export function buildForest(quality, renderer) {
-  const g = new THREE.Group(), r = rng(77), e = env({ uSky: [.46, .58, .56], uGround: [.09, .12, .05], uSun: [4.6, 3.9, 2.6], uHaze: 1 }, MIST);
+  const g = new THREE.Group(), r = rng(77), e = env({ uSky: [.46, .58, .56], uGround: [.09, .12, .05], uSun: [5.2, 4.2, 2.7], uHaze: 1 }, MIST);
   g.userData.env = e; e.uNear.value.set(.05, .3);
   // the trees: old giants with room between them, and an open way in for the camera
   const trees = [{ x: TRUNK.x, z: TRUNK.z, h: 104, r: 2.45, hero: 1 }];
@@ -42,14 +42,14 @@ export function buildForest(quality, renderer) {
   const fine = [], rough = [], slim = [], cards = [], close = [];
   for (const t of trees) { const y0 = gy(t.x, t.z) - 1, lean = trs(V(t.x, y0, t.z), euler((r() - .5) * .025, 0, t.hero ? 0 : (r() - .5) * .03), V(t.r, t.h, t.r)), seed = r();
     (t.hero || (!t.young && t.z > -40 && t.z < 140 && Math.abs(t.x) < 50) ? fine : t.young ? slim : rough).push({ m: lean, d: [t.x, t.z, t.hero ? 1 : 0, seed] });
-    const n = t.young ? Math.floor(16 + t.h * 1.1) : Math.floor((t.hero ? 200 : t.z > -110 ? 165 : 90) * (.5 + .5 * quality)), base = t.young ? .06 : t.hero ? .24 : .30 + .22 * r(), reach = t.young ? .9 + t.h * .13 : (5.6 + 1.6 * t.r) * (t.wide ?? 1);
+    const n = t.young ? Math.floor(26 + t.h * 1.9) : Math.floor((t.hero ? 200 : t.z > -110 ? 165 : 90) * (.5 + .5 * quality)), base = t.young ? .06 : t.hero ? .24 : .30 + .22 * r(), reach = t.young ? .9 + t.h * .13 : (5.6 + 1.6 * t.r) * (t.wide ?? 1);
     for (let i = 0; i < n; i++) { const f = Math.pow((i + r()) / n, t.young ? 1 : .74) * (t.top ?? 1), a = i * 2.39996 + r() * 1.5, hh = base + (1.0 - base) * f, y = y0 + hh * t.h;
       const gap = Math.sin(a * 1.0 + seed * 40 + f * 9) * Math.sin(f * 23 + seed * 60); if (!t.young && gap > .62) continue; // real crowns have holes
       const w = (reach * Math.pow(1 - f, .50) * (.38 + .74 * r()) * (t.young ? 1 : .62 + .38 * Math.min(1, f * 5)) + (t.young ? .35 : 1.1)) * (t.z > -110 ? 1 : 1.3), dir = V(Math.cos(a), 0, -Math.sin(a)), foot = V(t.x, y, t.z).addScaledVector(dir, t.r * (1 - f) * .45);
       const tip = foot.clone().addScaledVector(dir, w); if (t.hero && Math.abs(y) < 5.5 && (dir.z > -.55 || Math.abs(y) < 2)) continue; // the hero bough is modelled in full
-      const slope = t.young ? .1 - .25 * r() : (f - .55) * .85 + (r() - .5) * .55, sky = clamp(.30 + .55 * f + .2 * r()), v = .72 + .5 * r(), warm = r() * r(), list = Math.hypot(tip.x, tip.y, tip.z) < 11 || Math.hypot(foot.x, foot.y, foot.z) < 9 ? close : cards;
-      const put = (roll, sd, yaw = 0) => { const k = w / BOUGH.w * (1 - Math.abs(yaw) * .3); list.push({ m: trs(foot, euler(roll, a + yaw, slope, 'YZX'), V(k, k * (sd > .5 ? 1.15 + .4 * r() : .8 + .3 * r()), k)), d: [v * (.85 + .3 * r()), warm, sky, sd] }); };
-      put(-Math.PI / 2 + (r() - .5) * 1.2, r() * .5); put((r() - .5) * .6, .5001 + r() * .4999, (r() - .5) * .5); if (!t.young && t.z > -110 && r() < .3) put((r() - .5) * .9, .5001 + r() * .4999, (r() < .5 ? 1 : -1) * (.4 + .5 * r())); } }
+      const slope = t.young ? .1 - .25 * r() : (f - .55) * .85 + (r() - .5) * .55, sky = clamp(.30 + .55 * f + .2 * r()), v = .68 + .38 * r(), warm = r() * r(), list = Math.hypot(tip.x, tip.y, tip.z) < 11 || Math.hypot(foot.x, foot.y, foot.z) < 9 ? close : cards;
+      const put = (roll, sd, yaw = 0) => { const k0 = w / BOUGH.w * (1 - Math.abs(yaw) * .3), k = Math.max(k0, t.young ? .34 : .62), thin = clamp(.42 + .58 * k0 / k), q = euler(roll, a + yaw, slope, 'YZX'), at = k > k0 ? foot.clone().addScaledVector(V(1, 0, 0).applyQuaternion(q), (k0 - k) * BOUGH.w) : foot; list.push({ m: trs(at, q, V(k, k * thin * (sd > .5 ? 1.15 + .4 * r() : .8 + .3 * r()), k)), d: [v * (.85 + .3 * r()), warm, sky, sd] }); };
+      put(-Math.PI / 2 + (r() - .5) * 1.2, r() * .5); if (t.z > -140 || i % 3) put((r() - .5) * .6, .5001 + r() * .4999, (r() - .5) * .5); if (!t.young && t.z > -110 && r() < .3) put((r() - .5) * .9, .5001 + r() * .4999, (r() < .5 ? 1 : -1) * (.4 + .5 * r())); } }
   // trunks: flared and fluted at the foot, straight and slightly uneven above
   const shape = 'float R(float a,float h,vec4 D){ float f; if(D.z>.5) f=mix(1.5,.553,smoothstep(0.,.3,h))*(1.-smoothstep(.34,1.,h)*.985); else f=mix(1.,.62,smoothstep(0.,.42,h))*(1.-smoothstep(.40,1.,h)*.985)+.42*exp(-h*30.); float s=D.w*50.; float fl=exp(-h*22.); return f*(1.+fl*(.13*sin(a*5.+s)+.10*sin(a*8.+s*2.3)+.05*sin(a*13.+s))+.022*sin(a*3.+h*9.+s)+.014*sin(a*7.-h*17.+s*3.)); } ';
   const trunkMat = mat(e, { vhead: 'varying float vH; ' + shape, head: 'uniform sampler2D tBark; varying float vH;', uniforms: { tBark: { value: barkTexture(renderer) } },
@@ -60,16 +60,16 @@ export function buildForest(quality, renderer) {
   const cardOf = (a, b) => { const c = new THREE.PlaneGeometry(BOUGH.w, BOUGH.h, a, b); c.translate(BOUGH.w / 2, 0, 0); return c; }, card = cardOf(4, 1), farCard = cardOf(2, 1);
   const crown = (extra = {}) => boughMaterial(e, renderer, { ...extra,
     vert: 'float ux=p.x/4.2; bool fl=aData.w<=.5; if(fl) p.z-=.62*ux*ux+.10*p.y*p.y; else { p.y-=.95+.35*ux*ux; p.z+=.35*sin(ux*2.6+aData.w*30.)*ux; } p.y+=(fl?0.:1.)*sin(uTime*.7+aData.w*40.)*.012*p.x; p.z+=sin(uTime*.6+aData.w*50.)*.012*p.x; nn=fl?normalize(vec3(.30*ux,.2*p.y,1.)):nn; ' + (extra.vert || ''),
-    frag: 'ao*=mix(.30,1.,smoothstep(0.,.75,vUv.x))*(.35+.75*vData.b); col*=.92; trans=.62; n=normalize(n+uUp*.45);' + (extra.frag || '') });
+    frag: 'ao*=mix(.30,1.,smoothstep(0.,.75,vUv.x))*(.35+.75*vData.b); col*=.92; trans=.50; tint=vec3(1.02,1.12,.42); n=normalize(n+uUp*.45);' + (extra.frag || '') });
   const nearK = { value: 1 }; g.userData.nearK = nearK;
   const crownMat = crown(), far = x => x.m.elements[14] < -60 || Math.abs(x.m.elements[12]) > 70; add(g, patches(card, crownMat, cards.filter(x => !far(x)), 28, 6, 34), patches(farCard, crownMat, cards.filter(far), 60, 6, 45), instances(card, crown({ head: 'uniform sampler2D tC,tN; varying vec3 vT; uniform float uNearK;', uniforms: { uNearK: nearK }, frag: 'alpha*=uNearK;' }), close));
   // the ground
   const floor = new THREE.PlaneGeometry(900, 640, 150, 110); floor.rotateX(-Math.PI / 2); floor.translate(0, 0, -140); { const p = floor.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, gy(p.getX(i), p.getZ(i))); floor.computeVertexNormals(); }
-  add(g, new THREE.Mesh(floor, mat(e, { head: 'uniform sampler2D tF;', uniforms: { tF: { value: floorTexture(renderer) } }, frag: 'if(dot(n,uUp)<0.) n=-n; vec4 t=texture2D(tF,vPos.xz*.21),t2=texture2D(tF,vPos.zx*.037+.3); float k=fbm2(vPos.xz*.11); float g2=vn2(vPos.xz*2.3); col=mix(t.rgb,t2.rgb,.45)*(.50+.55*k); col=mix(col,mix(vec3(.11,.20,.05),vec3(.21,.33,.08),g2)*(.7+.5*t.g*2.),.80*smoothstep(.30,.52,k+.12*(g2-.5))); rough=.95; spec=.4; ao*=.8; trans=0.;' })));
+  add(g, new THREE.Mesh(floor, mat(e, { head: 'uniform sampler2D tF;', uniforms: { tF: { value: floorTexture(renderer) } }, frag: 'if(dot(n,uUp)<0.) n=-n; vec4 t=texture2D(tF,vPos.xz*.21),t2=texture2D(tF,vPos.zx*.037+.3); float k=fbm2(vPos.xz*.11); float g2=vn2(vPos.xz*2.3); col=mix(t.rgb,t2.rgb,.45)*(.36+.50*k); col=mix(col,mix(vec3(.075,.150,.035),vec3(.170,.275,.060),g2)*(.55+.75*t.g*2.),.80*smoothstep(.30,.52,k+.12*(g2-.5))); rough=.95; spec=.4; ao*=.8; trans=0.;' })));
   // the forest goes on: rows of tree tops behind the last modelled ones, mostly lost in the mist
-  const row = paint(renderer, 1024, 256, `float a=0.,shade=0.; for(int k=0;k<44;k++){ float f=float(k),c=h11(f*3.7+1.),h=.60+.30*h11(f*9.1),w=.022+.016*h11(f*5.3); float x=abs(fract(uv.x-c+.5)-.5),y=uv.y/h; float jag=.35+.95*tn(vec2(uv.x*220.,uv.y*70.+f*7.),vec2(220.,997.)); float t=w*pow(max(1.-y,0.),.62)*jag; float s=y<1.?(1.-smoothstep(t-.0012,t+.0012,x)):0.; if(y<.34) s*=step(.5,tn(vec2(uv.x*160.,uv.y*60.),vec2(160.,997.))+.6*y); s=max(s,(1.-smoothstep(.0022,.0032,x))*step(y,.9)); if(s>.5) shade=h11(f*2.2); a=max(a,s); } o=vec4(mix(vec3(.10,.17,.08),vec3(.17,.26,.11),shade)*(.7+.5*uv.y),a);`, { head: TILE });
+  const row = paint(renderer, 1024, 256, `float a=0.,shade=0.; for(int k=0;k<44;k++){ float f=float(k),c=h11(f*3.7+1.),h=.60+.30*h11(f*9.1),w=.022+.016*h11(f*5.3); float x=abs(fract(uv.x-c+.5)-.5),y=uv.y/h; float jag=.35+.95*tn(vec2(uv.x*220.,uv.y*70.+f*7.),vec2(220.,997.)); float t=w*pow(max(1.-y,0.),.62)*jag; float s=y<1.?(1.-smoothstep(t-.0012,t+.0012,x)):0.; s=max(s,(1.-smoothstep(.0022,.0032,x))*step(y,.9)); if(s>.5) shade=h11(f*2.2); a=max(a,s); } o=vec4(mix(vec3(.10,.17,.08),vec3(.17,.26,.11),shade)*(.7+.5*uv.y),a);`, { head: TILE });
   const line = new THREE.PlaneGeometry(1, 1); line.translate(0, .5, 0);
-  { const m = instances(line, mat(e, { uniforms: { tC: { value: row } }, head: 'uniform sampler2D tC;', alphaToCoverage: true, frag: 'vec4 t=texture2D(tC,vec2(vUv.x*vData.r+vData.g,vUv.y)); alpha=smoothstep(.35,.65,t.a); if(alpha<max(.05,uMinA)) discard; col=t.rgb; n=uUp; spec=0.;' }), [[-300, 760, 112, 2.1, .1], [-350, 900, 122, 2.6, .43], [-405, 1050, 138, 2.9, .77]].map(([z, w, h, k, o]) => ({ m: trs(V(0, gy(0, z) - 4, z), null, V(w, h, 1)), d: [k, o, 0, 0] }))); m.userData.noShadow = true; add(g, m); }
+  { const m = instances(line, mat(e, { uniforms: { tC: { value: row } }, head: 'uniform sampler2D tC;', alphaToCoverage: true, frag: 'vec4 t=texture2D(tC,vec2(vUv.x*vData.r+vData.g,vUv.y)); alpha=smoothstep(.35,.65,t.a)*step(vUv.y,.98); if(alpha<max(.05,uMinA)) discard; col=t.rgb; n=uUp; spec=0.;' }), [[-300, 760, 112, 2.1, .1], [-350, 900, 122, 2.6, .43], [-405, 1050, 138, 2.9, .77]].map(([z, w, h, k, o]) => ({ m: trs(V(0, gy(0, z) - 4, z), null, V(w, h, 1)), d: [k, o, 0, 0] }))); m.userData.noShadow = true; add(g, m); }
   // ferns: arching fronds in a ring
   const open = (x, z, k = 0) => { const c = z > -2 ? 1.5 + z * .03 : 0; return Math.abs(x) > c + k || r() < .5; };
   const frond = new THREE.PlaneGeometry(1, .30, 4, 1); frond.translate(.5, 0, 0); frond.rotateX(-Math.PI / 2); { const p = frond.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setXYZ(i, x * .86, .95 * x - .92 * x * x - 1.1 * z * z, z); } frond.computeVertexNormals(); }

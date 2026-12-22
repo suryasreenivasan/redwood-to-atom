@@ -34,7 +34,7 @@ float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(texture(t,q+vec
 /** Sunlight reaching P (local units). Two baked maps: a sharp one around the target, a wide one for the rest. */
 float sunAt(vec3 P,vec3 nl){ if(uShOn<.5) return 1.; vec3 a=(uShA*vec4(P+nl*uShT.x*1.6,1.)).xyz; vec3 e=abs(a-.5); float k=smoothstep(.40,.48,max(e.x,max(e.y,e.z))); float s=0.;
  if(k<1.) s+=(1.-k)*tapsh(tShA,a,1.5/1024.);
- if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:mix(tapsh(tShB,b,1.8/SHB),1.,smoothstep(.40,.5,o))); } return s; }
+ if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:mix(tapsh(tShB,b,1.8/float(textureSize(tShB,0).x)),1.,smoothstep(.40,.5,o))); } return s; }
 `;
 const SHADE = /* glsl */`
  vec3 alb=lin(col); float nl=dot(n,uL),nv=max(dot(n,v),1e-3),up=dot(n,uUp)*.5+.5; vec3 sun=uSun*sh; vec3 amb=mix(uGround,uSky,up*up*(3.-2.*up))*(.78+.44*dot(n,vec3(.64,.26,.72))); /* a little brighter from the open side behind the viewer */
@@ -55,16 +55,15 @@ export function env(o = {}, haze = PLAIN) {
   for (const k in o) { const v = o[k]; if (Array.isArray(v)) e[k].value.setRGB ? e[k].value.setRGB(...v) : e[k].value.set(...v); else if (typeof v === 'number') e[k].value = v; else e[k] = v; }
   HAZE.set(e, haze); return e;
 }
-const DEF = { SHB: '2048.' };
 /** The alpha channel holds how much of the backdrop still shows: cleared to 1, set to 0 by anything solid, scaled down by anything clear.
  *  With alpha-to-coverage this stays exact for every sample, so leaves in front of leaves have no pale fringe. */
 const SOLID = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor };
 const CLEAR = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
 /** Lit surface material. `vert` may change p (local position) and nn (normal). `frag` fills in col, n, and any of
  *  spec (1 = ordinary), rough, wrap, at_ (the point whose shadow counts), trans + tint (light passing through), ao, alpha, emis (linear light). */
-export function mat(env, { vert = '', frag = '', head = '', vhead = '', uniforms = {}, wrap = 0, ...opts } = {}) {
+export function mat(env, { vert = '', frag = '', head = '', vhead = '', uniforms = {}, wrap = 0, plain = false, ...opts } = {}) { // plain: colour and slope only, for baking; it compiles many times faster
   return new THREE.ShaderMaterial({
-    uniforms: { ...env, ...uniforms }, side: THREE.DoubleSide, defines: DEF, ...(opts.transparent ? CLEAR : SOLID), ...opts,
+    uniforms: { ...env, ...uniforms }, side: THREE.DoubleSide, ...(opts.transparent ? CLEAR : SOLID), ...opts,
     vertexShader: `${NOISE} uniform float uTime,uScale; ${vhead}
 #ifdef USE_INSTANCING
 attribute vec4 aData;
@@ -91,8 +90,8 @@ void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView),
  ${opts.transparent ? 'alpha*=nf;' : ''}
  if(alpha<uMinA) discard;
  if(uBake>.5){ gl_FragColor=uBake<1.5?vec4(col*ao,alpha):vec4(n*.5+.5,alpha); return; }
- float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
- vec3 out_=tone(lc+emis); float cl_=clear_(vPos,length(vView)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha); }`,
+ ${plain ? 'gl_FragColor=vec4(col,alpha);' : `float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
+ vec3 out_=tone(lc+emis); float cl_=clear_(vPos,length(vView)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha);`} }`,
   });
 }
 /** Bump mapping from screen-space derivatives of a height given in local units. */
@@ -110,7 +109,7 @@ export function spheres(env, list, { frag = '', uniforms = {}, head = '', spec =
   g.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(t, 4));
   g.instanceCount = n;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: { ...env, ...uniforms }, alphaToCoverage: !opts.transparent, defines: DEF, ...(opts.transparent ? CLEAR : SOLID), ...opts,
+    uniforms: { ...env, ...uniforms }, alphaToCoverage: !opts.transparent, ...(opts.transparent ? CLEAR : SOLID), ...opts,
     vertexShader: `attribute vec4 aC,aT; uniform float uScale; varying vec3 vC; varying vec2 q; varying float vR; varying vec4 vT; varying vec3 vPos; uniform float uShrink;
 void main(){ vPos=aC.xyz; vec4 mv=modelViewMatrix*vec4(aC.xyz,1.); vR=aC.w*uScale*(1.-uShrink); q=position.xy*1.12; vC=mv.xyz; vT=aT; mv.xy+=q*vR; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `${NOISE}${LIGHT} uniform mat4 projectionMatrix,modelViewMatrix; varying vec3 vC; varying vec2 q; varying float vR; varying vec4 vT; varying vec3 vPos; ${HAZE.get(env)} ${head}
@@ -154,18 +153,19 @@ export const add = (g, ...o) => { o.forEach(x => g.add(x)); return g; };
 
 /** Draw objects once into a texture with mipmaps, seen flat from +z. kind: 1 colour (with ao), 2 normal. Alpha is 1 where empty. */
 export function bake(renderer, objects, { w, h, box: [x0, x1, y0, y1], depth = 100, kind = 1, clear = [.2, .28, .12], repeat = false, samples = 4 }) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { samples, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping });
+  const rt = new THREE.WebGLRenderTarget(w, h, { samples });
   const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 0, depth * 2); cam.position.z = depth; objects.forEach(o => s.add(o));
   const old = renderer.getRenderTarget(), cc = new THREE.Color(), ca = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(cc); s.traverse(o => { const u = o.material?.uniforms; if (u?.uNear) { o.userData.near = u.uNear.value; u.uNear.value = new THREE.Vector2(-2, -1); } });
   G.uBake.value = kind; renderer.autoClear = false; renderer.setRenderTarget(rt); kind === 2 ? renderer.setClearColor(new THREE.Color(.5, .5, 1), 1) : renderer.setClearColor(new THREE.Color(...clear), 1); renderer.clear(); renderer.render(s, cam);
-  G.uBake.value = 0; renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = ac; s.traverse(o => { if (o.userData.near) { o.material.uniforms.uNear.value = o.userData.near; delete o.userData.near; } }); objects.forEach(o => s.remove(o));
-  return rt.texture;
+  G.uBake.value = 0; renderer.setClearColor(cc, ca); renderer.autoClear = ac; s.traverse(o => { if (o.userData.near) { o.material.uniforms.uNear.value = o.userData.near; delete o.userData.near; } }); objects.forEach(o => s.remove(o));
+  // keep the picture, not the much larger buffers it was drawn with
+  const done = paint(renderer, w, h, 'o=texelFetch(tIn,ivec2(gl_FragCoord.xy),0);', { repeat, head: 'uniform sampler2D tIn;', uniforms: { tIn: { value: rt.texture } } }); rt.dispose(); renderer.setRenderTarget(old); return done;
 }
 /** A flat pattern computed per pixel, baked into a (tiling) texture. `frag` sets vec4 o from vec2 uv. */
-export function paint(renderer, w, h, frag, { repeat = true, head = '' } = {}) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping });
-  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ uniforms: { tRnd: G.tRnd }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `${NOISE} varying vec2 vUv; ${head} void main(){ vec2 uv=vUv; vec4 o=vec4(0.); ${frag} gl_FragColor=o; }` });
-  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old); m.dispose(); return rt.texture;
+export function paint(renderer, w, h, frag, { repeat = true, head = '', uniforms = {}, exact = false } = {}) {
+  const rt = new THREE.WebGLRenderTarget(w, h, exact ? { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } : { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping });
+  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ uniforms: { tRnd: G.tRnd, ...uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `${NOISE} varying vec2 vUv; ${head} void main(){ vec2 uv=vUv; vec4 o=vec4(0.); ${frag} gl_FragColor=o; }` });
+  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old); m.dispose(); rt.texture.renderTarget = rt; return rt.texture;
 }
 /** Noise that repeats, for tiling textures. */
 export const TILE = /* glsl */`

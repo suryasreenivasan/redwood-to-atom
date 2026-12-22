@@ -10,10 +10,16 @@ let world;
 try { world = new World(canvas, { quality }); } catch (e) { $('wait').textContent = 'This page needs WebGL, which this browser has turned off or does not support.'; throw e; }
 
 const view = { d: 0, target: 0, ox: 0, oy: 0, tx: 0, ty: 0 };   // d runs from 0 (forest) to 1 (atom), evenly in powers of ten
-let playing = null, dirty = true, ratioCap = quality < .5 ? 1 : small ? 1.6 : 1.25, shown = -1, frozen = params.has('still');
+let playing = null, dirty = true, shown = -1, frozen = params.has('still');
+// Quality levels: how many pixels to draw for each point of the screen, and which effects (2: all, 1: no depth of field, 0: no contact shade or shafts).
+// The page starts at the level this device can manage, steps down when it is slow, and draws one full-quality picture whenever the view comes to rest.
+const LEVELS = (small ? [1.6, 1.3, 1.05, .9, .75] : [1.25, 1, .85, .72, .6]).map(r => [quality < .5 ? Math.min(r, 1) : r, 2]).concat([[small ? .75 : .6, 1], [small ? .65 : .5, 0]]);
+let level = 0, at_rest = false;
 const stopD = STOPS.map(s => clamp(depthOf(s.s)));
 
-function resize() { const w = innerWidth, h = innerHeight; world.resize(w, h, Math.min(devicePixelRatio || 1, ratioCap)); dirty = true; }
+const ratioOf = l => Math.min(devicePixelRatio || 1, LEVELS[l][0]);
+function resize() { const l = at_rest ? 0 : level; world.fx = LEVELS[l][1]; world.resize(innerWidth, innerHeight, ratioOf(l)); dirty = true; }
+function setLevel(l) { level = Math.max(0, Math.min(LEVELS.length - 1, l)); resize(); }
 const wake = () => { dirty = true; };
 function go(d, { instant = still.matches, keep } = {}) { view.target = clamp(d); if (instant) view.d = view.target; if (!keep) stop(); wake(); }
 function stop() { if (!playing) return; playing = null; label(); }
@@ -55,7 +61,7 @@ $('play').onclick = play; $('in').onclick = () => step(1); $('out').onclick = ()
 addEventListener('resize', () => { resize(); layoutStops(); }); still.addEventListener('change', wake);
 
 // one frame: ease towards the target, or follow the journey
-let last = 0, slow = 0, n = 0, clock = 0;
+let last = 0, slow = 0, n = 0, clock = 0, idle = 0, climbs = 0, climbed = 0;
 function advance(dt) {
   if (playing) {
     if (playing.hold > 0) playing.hold -= dt;
@@ -69,12 +75,24 @@ function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.12, raw); last = t; if (frozen) return;
   const before = view.d, ox = view.ox, oy = view.oy; advance(dt); clock += dt;
   const moving = view.d !== before || Math.abs(view.ox - ox) + Math.abs(view.oy - oy) > 1e-5, sway = !still.matches && sizeOf(view.d) > 6;
-  if (!(moving || dirty || playing || sway)) { n = slow = 0; return; } dirty = false; draw(); if (playing) label();
-  // too slow for a while: draw fewer pixels
-  if (raw < .25) { n++; slow += raw; } if (n >= 24) { const avg = slow / n; if (avg > 1 / 32 && ratioCap > .55 && !document.hidden) { ratioCap = Math.max(.55, Math.min(ratioCap, devicePixelRatio || 1) * .8); resize(); } n = slow = 0; }
+  const busy = moving || playing || sway;
+  if (busy) { idle = 0; if (at_rest) { at_rest = false; resize(); } }
+  else { n = slow = 0; idle += dt; if (level && !at_rest && idle > .22 && fingers.size === 0) { at_rest = true; resize(); } if (!dirty) return; }
+  dirty = false; draw(); if (playing) label(); if (busy) adapt(raw);
 }
-resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); label(); $('wait').classList.add('gone');
+/** Too slow for a while: a level down. Smooth for a good while: try a level up, but give up on that after two failures. */
+function adapt(raw) {
+  if (raw > .25 || document.hidden || !document.body.dataset.ready) return; n++; slow += raw; if (n < 24) return; const avg = slow / n;
+  if (avg > 1 / 32) { if (climbed) { climbs++; climbed = 0; } n = slow = 0; if (level < LEVELS.length - 1) setLevel(level + (avg > 1 / 18 ? 2 : 1)); }
+  else if (n >= 100) { climbed = 0; if (avg < .0176 && level > 0 && climbs < 2) { climbed = 1; setLevel(level - 1); } n = slow = 0; }
+}
+/** Time two pictures of the forest and start at the level that should reach about 40 a second. */
+function startLevel() {
+  const gl = world.renderer.getContext(), px = new Uint8Array(4), once = () => { const t = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  once(); const t = Math.min(once(), once()), full = ratioOf(0) ** 2; let l = 0; while (l < 4 && t * (.25 + .75 * ratioOf(l) ** 2 / full) > 25) l++; setLevel(l);
+}
+resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); if (!frozen) startLevel(); label(); $('wait').classList.add('gone');
 // build the deeper levels in the background, nearest first
-(async () => { for (const l of world.levels) { if (l.group) continue; await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 900 })); const g = world.ensure(l); g.visible = true; world.renderer.setRenderTarget(world.rt); world.renderer.compile(world.scene, world.camera); world.renderer.setRenderTarget(null); g.visible = false; } document.body.dataset.ready = '1'; })();
+(async () => { for (const l of world.levels) { if (l.ready) continue; await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 900 })); await world.ahead(l); } dirty = true; document.body.dataset.ready = '1'; })();
 requestAnimationFrame(frame);
-window.journey = { world, view, stopD, STOPS, sizeOf, depthOf, go, advance, draw, hud, freeze: v => { frozen = v; } };
+window.journey = { world, LEVELS, get level() { return level; }, setLevel, view, stopD, STOPS, sizeOf, depthOf, go, advance, draw, hud, freeze: v => { frozen = v; } };

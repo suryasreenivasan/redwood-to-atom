@@ -12,7 +12,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         name = parse_qs(urlparse(self.path).query).get("name", ["shot"])[0]
         data = self.rfile.read(int(self.headers["Content-Length"]))
-        if urlparse(self.path).path != "/shot" or not re.fullmatch(r"[\w-]+\.(jpg|png)", name): self.send_error(400); return
+        if urlparse(self.path).path != "/shot" or not re.fullmatch(r"[\w-]+\.(jpg|png|txt)", name): self.send_error(400); return
         (ROOT / "dev/shots").mkdir(exist_ok=True); (ROOT / "dev/shots" / name).write_bytes(data)
         self.send_response(204); self.send_header("Content-Length", "0"); self.end_headers()
 if __name__ == "__main__":

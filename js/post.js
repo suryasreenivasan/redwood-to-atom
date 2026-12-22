@@ -30,18 +30,18 @@ export class Post {
     this.df = quad(`${DEPTH} uniform sampler2D t; uniform float C,F; ${COC} vec4 px(vec2 q){ vec4 c=texture2D(t,q); c.a=1.-c.a; return c; }
      void main(){ float zc=dep(vUv),cc=coc(zc); vec4 s=px(vUv); float w=1.; vec2 asp=vec2(P.y/P.x,1.); float a0=ign(gl_FragCoord.xy)*6.2832,R=max(cc,C*.35);
       for(int i=0;i<18;i++){ float f=sqrt((float(i)+.6)/18.),a=a0+float(i)*2.3999632; vec2 q=vUv+vec2(cos(a),sin(a))*f*R*asp; float z=dep(q),c=coc(z); if(z>zc) c=min(c,cc*1.6); float k=smoothstep(f*R-.004,f*R+.004,c+.002); vec4 g=px(q); s+=g*k; w+=k; } gl_FragColor=s/w; }`, this.dfU);
-    this.shU = { d, P, m: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, inv: { value: new THREE.Matrix4() }, sm: { value: null }, L: { value: new THREE.Vector3() }, uTime: G.uTime, off: { value: 0 }, amt: { value: 0 } };
+    this.shU = { d, P, m: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() }, inv: { value: new THREE.Matrix4() }, sm: { value: null }, L: { value: new THREE.Vector3() }, uTime: G.uTime, off: { value: 0 }, beam: { value: 0 }, reach: { value: 330 } };
     // Light shafts: walk along each ray and ask the baked sun map whether that bit of mist is lit.
-    this.sh = quad(`${DEPTH} uniform mat4 m,inv; uniform vec3 cam,L; uniform float uTime,off,amt; uniform highp sampler2DShadow sm;
-     void main(){ float z=min(dep(vUv),20.); vec3 e=(inv*vec4((vUv*2.-1.+vec2(0.,off))*P.xy*z,-z,1.)).xyz-cam; float len=length(e); vec3 dir=e/len; len=min(len,330.); float st=len/22.,j=ign(gl_FragCoord.xy),s=0.;
-      for(int i=0;i<22;i++){ float f=(float(i)+j)*st; vec3 p=cam+dir*f; vec3 q=(m*vec4(p,1.)).xyz; float o=max(abs(q.x-.5),abs(q.y-.5)); float l=o>.5?1.:texture(sm,q+vec3(0.,0.,-.002)); float hgt=exp(-max(p.y+20.,0.)*.022); float n=.45+1.1*vn3(p*.045+vec3(uTime*.06,0.,uTime*.03)); s+=l*hgt*n*exp(-f*.0062)*st; }
+    this.sh = quad(`${DEPTH} uniform mat4 m,inv; uniform vec3 cam,L; uniform float uTime,off,beam,reach; uniform highp sampler2DShadow sm;
+     void main(){ float z=min(dep(vUv),20.); vec3 e=(inv*vec4((vUv*2.-1.+vec2(0.,off))*P.xy*z,-z,1.)).xyz-cam; float len=length(e); vec3 dir=e/len; len=min(len,reach); float st=len/22.,j=ign(gl_FragCoord.xy),s=0.;
+      for(int i=0;i<22;i++){ float f=(float(i)+j)*st; vec3 p=cam+dir*f; vec3 q=(m*vec4(p,1.)).xyz; float o=max(abs(q.x-.5),abs(q.y-.5)); float l=o>.5?1.:texture(sm,q+vec3(0.,0.,-.002)); /* the canopy goes on above and beyond what is modelled: only gaps in it let beams through */ l*=mix(1.,.10+3.4*smoothstep(.56,.80,vn2(q.xy*vec2(74.,74.)+3.)*.72+vn2(q.xy*190.)*.28),beam); float hgt=exp(-max(p.y+20.,0.)*.022); float n=.45+1.1*vn3(p*.045+vec3(uTime*.06,0.,uTime*.03)); s+=l*hgt*n*exp(-f*.0062)*st; }
       float g=dot(dir,L); float ph=.16+.9*pow(max(g*.5+.5,0.),5.); s=1.-exp(-s*.017*ph); gl_FragColor=vec4(vec3(s),1.); }`, this.shU);
     this.coU = { t, d, P, C: this.dfU.C, F: this.dfU.F, tA: { value: this.b.texture }, tD: { value: this.c.texture }, tS: { value: this.s.texture }, k: { value: 1 }, A: { value: 0 }, S: { value: 0 }, sc: { value: new THREE.Color(1, .9, .68) }, sp: { value: new THREE.Vector2() } };
     this.co = quad(`${DEPTH} uniform sampler2D t,tA,tD,tS; uniform float k,A,C,F,S; uniform vec3 sc; uniform vec2 sp; ${COC}
      void main(){ vec4 c=texture2D(t,vUv); c.a=1.-c.a; c.rgb=min(c.rgb,vec3(1.));
       if(C>0.){ float b=smoothstep(.0012,.006,coc(dep(vUv))); vec4 q=texture2D(tD,vUv); b=max(b,smoothstep(.1,.6,q.a-c.a)*step(.0015,C)); c=mix(c,q,b); }
       if(A>0.){ float a=mix(1.,texture2D(tA,vUv).r,A); c.rgb*=pow(vec3(a),vec3(.92,1.,1.08)); }
-      if(S>0.){ float s=0.; for(int i=0;i<5;i++){ vec2 o=i==4?vec2(0.):vec2(i<2?1.:-1.,(i&1)==0?.9:-.9)*sp*1.3; s+=texture2D(tS,vUv+o).r*.2; } vec3 g=sc*s*S; c.rgb=c.rgb*(1.-g*.55)+g*.8; c.a=c.a+(1.-c.a)*s*S*.35; }
+      if(S>0.){ float s=0.; for(int i=0;i<9;i++) s+=texture2D(tS,vUv+vec2(i%3-1,i/3-1)*sp).r/9.; s=max(0.,s-.05)*1.05; vec3 g=sc*s*S; c.rgb=c.rgb*(1.-g*.55)+g*.8; c.a=c.a+(1.-c.a)*s*S*.35; }
       vec2 q=vUv-.5; c.rgb*=1.-.40*dot(q,q); gl_FragColor=c*k; }`, this.coU, true);
     // The backdrop: a gradient with a glow. Close up it is the forest itself, drawn once and thrown out of focus.
     this.bgU = { uBgA: G.uBgA, uBgB: G.uBgB, uGlow: G.uGlow, uAsp: G.uAsp, tF: { value: null }, kF: { value: 0 }, lod: { value: 3 }, rot: { value: new THREE.Matrix3() }, T: { value: new THREE.Vector4() }, dim: { value: new THREE.Vector3(1, 1, 1) } };

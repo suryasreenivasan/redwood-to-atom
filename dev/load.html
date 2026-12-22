@@ -1,0 +1,13 @@
+<!doctype html><title>load</title><script>
+// How long until the first picture and until every level is ready, and which shaders the wait is for.
+// ?p=/ or ?p=/dev/shots/base/ ; add &fresh=1 to make every shader new to the browser's cache, as it is for a first visit.
+(async () => {
+  const q = new URLSearchParams(location.search), p = q.get('p') || '/', salt = q.get('fresh') ? Math.floor(Math.random() * 1e9) : 0, html = await (await fetch(p)).text();
+  const hook = `<base href="${p}"><script>(()=>{ const P=WebGL2RenderingContext.prototype, src=new WeakMap(), of=new WeakMap(), T0=performance.now(), log=[]; window.LOG=log;
+    const ss=P.shaderSource; P.shaderSource=function(s,t){ if(${salt}) t=t.replace(/void main\\(\\)\\s*\\{/, 'void main(){ if(gl_'+(t.includes('gl_FragCoord')||t.includes('pc_fragColor')?'FragCoord.x':'Position.x')+'==-${salt}.0'+log.length+') return; '); src.set(s,t); return ss.call(this,s,t); };
+    const at=P.attachShader; P.attachShader=function(a,s){ const l=of.get(a)||[]; l.push(src.get(s)); of.set(a,l); return at.call(this,a,s); };
+    const gp=P.getProgramParameter; P.getProgramParameter=function(a,k){ const t=performance.now(), r=gp.call(this,a,k), d=performance.now()-t; if(d>15) log.push([Math.round(d), (of.get(a)[1]||'').split('void main')[1]?.slice(0,150)]); return r; };
+    let first=0; const look=()=>{ if(!first&&window.journey) first=performance.now()-T0; if(document.body?.dataset.ready){ log.sort((a,b)=>b[0]-a[0]); fetch('/shot?name=load.txt',{method:'POST',body:JSON.stringify({p:'${p}',first:Math.round(first),all:Math.round(performance.now()-T0),shaders:log.reduce((a,b)=>a+b[0],0),n:log.length,worst:log.slice(0,14)},null,1)}); } else setTimeout(look,30); }; look(); })()<\/script>`;
+  document.open(); document.write(html.replace('<head>', '<head>' + hook)); document.close();
+})();
+</script>
