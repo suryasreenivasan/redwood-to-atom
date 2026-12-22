@@ -4,3 +4,15 @@ export async function sheet(name, sizes, { w = 640, h = 360, cols = 2, crop } = 
   sizes.forEach((s, i) => { const t = performance.now(); W.render(s, 0); x.drawImage(W.renderer.domElement, (i % cols) * w, Math.floor(i / cols) * h); times.push([+s.toPrecision(3), Math.round(performance.now() - t), W.drawn.map(d => d[0] + ':' + d[1].toFixed(2)).join(' ')]); x.fillStyle = '#fff'; x.font = '13px sans-serif'; x.fillText(s.toExponential(1) + ' m', (i % cols) * w + 6, Math.floor(i / cols) * h + 16); });
   const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .86)); await fetch('/shot?name=' + name + '.jpg', { method: 'POST', body: b }); W.resize(innerWidth, innerHeight, 1); j.freeze(false); return times;
 }
+/** One full-size picture for each size: name-0.jpg, name-1.jpg ... */
+export async function each(name, sizes, { w = 1920, h = 1080, time = 0 } = {}) {
+  const j = window.journey, W = j.world; j.freeze(true); W.resize(w, h, 1);
+  for (const [i, s] of sizes.entries()) { W.render(s, time); const b = await new Promise(r => W.renderer.domElement.toBlob(r, 'image/jpeg', .92)); await fetch(`/shot?name=${name}-${i}.jpg`, { method: 'POST', body: b }); }
+  W.resize(innerWidth, innerHeight, 1); j.freeze(false);
+}
+/** Look at a baked texture: texture(t, 'name'). mode 1 shows colour on grey, 2 raw rgb, 3 alpha only. */
+export async function texture(t, name, { w = 1024, h = 1024, mode = 1 } = {}) {
+  const { THREE } = await import('/js/gfx.js'), r = window.journey.world.renderer, s = new THREE.Scene(); window.journey.freeze(true); r.setPixelRatio(1); r.setSize(w, h, false);
+  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: t } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 v; uniform sampler2D t; void main(){ vec4 c=texture2D(t,v); gl_FragColor=vec4(${mode === 1 ? 'mix(vec3(.5),c.rgb,c.a)' : mode === 2 ? 'c.rgb' : 'vec3(c.a)'},1.); }` })));
+  r.setRenderTarget(null); r.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); const b = await new Promise(q => r.domElement.toBlob(q, 'image/jpeg', .9)); await fetch('/shot?name=' + name + '.jpg', { method: 'POST', body: b }); window.journey.world.resize(innerWidth, innerHeight, 1); window.journey.freeze(false);
+}

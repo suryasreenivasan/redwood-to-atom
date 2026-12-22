@@ -14,7 +14,7 @@ export const OUTSIDE = /* glsl */`
  col=mix(vec3(.33,.52,.17),vec3(.19,.39,.10),dot_)*vData.rgb; spec=.22; wrap=.6; emis=col*.18; `;
 export function buildCell(quality) {
   const g = new THREE.Group(), e = env({ uSky: { value: new THREE.Color(.72, .80, .58) }, uGround: { value: new THREE.Color(.34, .44, .22) }, uSun: { value: new THREE.Color(.66, .68, .5) } }); g.userData.env = e;
-  e.uFog.value.set(.43, .55, .29, .0105); e.uNear.value.set(.12, .5);
+  e.uHaze.value = .0105; e.uNear.value.set(.12, .5);
   const r = rng(9), cells = [{ c: V(-1.5, 15.2, -5), r: V(19, 16.6, 16), hero: 1 }];
   const spots = [[-34, -17, -12], [2, -21, -16], [36, -14, -10], [38, 19, -14], [-39, 20, -12], [4, 49, -18], [-30, 50, -20], [36, 52, -18], [-16, -50, -18], [22, -48, -20], [70, 2, -24], [-72, 4, -24], [-14, 6, -46], [22, 14, -48], [-44, -8, -52], [48, 34, -52], [6, 44, -56], [-30, 30, -52], [10, -30, -52], [66, -34, -30], [-62, -36, -30]];
   for (const s of spots) cells.push({ c: V(...s), r: V(15 + r() * 5, 14 + r() * 4, 14 + r() * 4) });

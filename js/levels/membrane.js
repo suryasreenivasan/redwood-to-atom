@@ -9,7 +9,7 @@ const D = GRANA, HALF = D.membrane + D.lumen / 2, MID = D.y0 - D.lumen / 2 - D.m
 const light = { uSky: { value: new THREE.Color(.60, .72, .62) }, uGround: { value: new THREE.Color(.22, .32, .24) }, uSun: { value: new THREE.Color(.74, .74, .58) } };
 
 export function buildGranum() {
-  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uFog.value.set(.055, .13, .075, .00085);
+  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uHaze.value = .00085;
   const cut = { value: 400 }, r = rng(6); g.userData.cut = cut;
   const prof = [[0, -1]]; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + Math.PI * i / 10; prof.push([1 - .025 + .025 * Math.cos(a), Math.sin(a)]); } prof.push([0, 1]);
   const disc = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p[0] * D.R, p[1] * HALF)), 96), H = D.membrane.toFixed(2), LU = (D.lumen / 2).toFixed(2);
@@ -55,7 +55,7 @@ function helices(k) { const { mono, centre } = trimer(), out = []; mono.forEach(
   for (const [x, z, tx, tz, h] of [[.42, .1, .9, .5, 2.4], [-.42, -.1, -.9, -.5, 2.4], [.05, .95, .15, .1, 1.7]]) { const at = (s) => c.clone().addScaledVector(side, x + tx * s * .5 - tx * 0).addScaledVector(o, z + tz * s * .4).add(V(0, s * h, 0)); out.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPoints(at(-1), at(1)).map(p => p.multiplyScalar(k))), 220, .085 * k, 6)); } }); return out; }
 
 export function buildMembrane(quality) {             // unit: nm
-  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uFog.value.set(.055, .12, .10, .008); const r = rng(44), T = trimer();
+  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uHaze.value = .008; const r = rng(44), T = trimer();
   const centres = []; for (let k = -3; k <= 3; k++) centres.push([D.y0 + k * D.repeat, 1], [D.y0 + k * D.repeat + D.gap + D.membrane, -1]);
   const heads = [], tails = [], prot = [[], []], psii = [[], []], oec = [];
   for (const [y, s] of centres) { if (Math.abs(y) > 34) continue; const hero = y === D.y0, blobs = [];           // s: +1 when the stroma is above this membrane
@@ -87,7 +87,7 @@ export function sampleRadius(n, zeta, r) {             // r^(2n) e^(-2 zeta r) i
   let s = 0; for (let i = 0; i < 2 * n + 1; i++) s -= Math.log(1 - r()); return s / (2 * zeta) * BOHR; }
 
 export function buildMolecule(quality) {             // unit: angstrom
-  const g = new THREE.Group(), e = env({ uSky: { value: new THREE.Color(.58, .68, .66) }, uGround: { value: new THREE.Color(.24, .30, .28) }, uSun: { value: new THREE.Color(.72, .70, .60) } }); g.userData.env = e; e.uFog.value.set(.018, .034, .036, .0);
+  const g = new THREE.Group(), e = env({ uSky: { value: new THREE.Color(.58, .68, .66) }, uGround: { value: new THREE.Color(.24, .30, .28) }, uSun: { value: new THREE.Color(.72, .70, .60) } }); g.userData.env = e; e.uHaze.value = .0;
   const mol = chlorophyll(), T = trimer(), cloud = { value: 0 }; g.userData.cloud = cloud; const R = { C: .34, H: .21, N: .37, O: .36, Mg: .62 };
   const tint = { head: 'uniform float uCloud;', vhead: 'uniform float uShrink;', uniforms: { uCloud: cloud } }, hide = '', thin = 'p.xz*=1.-uShrink; ', dim = 'float dk=mix(1.,.40*exp(min(0.,vPos.z-2.)*.075),uDim)*(1.-uCloud); col*=dk; spec*=dk;', near = { value: 0 }; g.userData.dim = near; tint.uniforms.uDim = near; tint.head += ' uniform float uDim;';
   const hero = T.chl[0], at = (c, p) => V(...p).applyQuaternion(c.q).add(c.p.clone().multiplyScalar(10)), pos = mol.atoms.map(a => at(hero, a.p));

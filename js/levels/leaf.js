@@ -1,11 +1,10 @@
 // The underside of the hero needle. Unit: micrometre. The surface lies DEPTH above the target, which is inside the leaf.
-import { THREE, V, env, mat, tube, add, BUMP } from '../gfx.js';
+import { THREE, V, env, mat, tube, add } from '../gfx.js';
 import { SKIN } from '../scale.js';
 import { NEEDLE, needlePoint, HERO_ANGLE, FOLIAGE_ENV } from './foliage.js';
 
 export const DEPTH = SKIN * 1e6, PORE = { a: 13, b: 4.6 };          // pore half-length and half-width
 const WAX = /* glsl */`
-uniform mat4 modelViewMatrix;
 float wax(vec2 q);
 vec3 waxBump(vec3 n,vec2 q,float f,float amp){ float e=.5,w0=wax(q*f); mat3 m=mat3(modelViewMatrix)/uScale; return normalize(n-amp*(m[0]*(wax((q+vec2(e,0.))*f)-w0)+m[1]*(wax((q+vec2(0.,e))*f)-w0))/e); }
 float wax(vec2 q){ return vn2(q*.9)*.45+vn2(q*vec2(2.3,2.9)+5.)*.35+vn2(q*6.1)*.2; }`;
@@ -17,7 +16,7 @@ export function buildLeaf() {
     pos.push((p[0] - o[0]) * 1e3, (p[1] - o[1]) * 1e3, (p[2] - o[2]) * 1e3 + DEPTH); uv.push(u, v); }
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, b = a + nv + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-  add(g, new THREE.Mesh(geo, mat(e, { head: BUMP + WAX, frag: /* glsl */`
+  add(g, new THREE.Mesh(geo, mat(e, { head: WAX, frag: /* glsl */`
  vec2 q=vPos.xy; float px=max(length(dFdx(q)),length(dFdy(q))),av=abs(vUv.y),sd=.37;
  if(length(q/vec2(21.,14.5))<1.) discard;                       // the hero stoma is real geometry
  vec3 green=mix(vec3(.17,.31,.13),vec3(.27,.42,.16),h11(sd*91.)*.6+.4*vUv.x)*1.22;
@@ -44,10 +43,10 @@ export function buildLeaf() {
  emis=green*.16*max(0.,dot(-n,L)); ` })));
   // hero stoma: raised collar, sloping wall, two sunken guard cells and an open pore between them
   const ell = (a, b, z, n = 48) => Array.from({ length: n }, (_, i) => V(Math.cos(i / n * 6.2832) * a, Math.sin(i / n * 6.2832) * b, z));
-  const waxMat = mat(e, { head: BUMP + WAX, frag: `vec2 q=vPos.xy; float w=wax(q*.55+vPos.z*.4),f=wax(q*2.1+vPos.z); col=mix(vec3(.25,.37,.2),vec3(.72,.80,.77),clamp(.35+.75*w,0.,.95)*smoothstep(${(DEPTH - 13).toFixed(1)},${(DEPTH - 2).toFixed(1)},vPos.z)); n=waxBump(n,q+vPos.z*.7,.55,1.2); spec=.08;` });
+  const waxMat = mat(e, { head: WAX, frag: `vec2 q=vPos.xy; float w=wax(q*.55+vPos.z*.4),f=wax(q*2.1+vPos.z); col=mix(vec3(.25,.37,.2),vec3(.72,.80,.77),clamp(.35+.75*w,0.,.95)*smoothstep(${(DEPTH - 13).toFixed(1)},${(DEPTH - 2).toFixed(1)},vPos.z)); n=waxBump(n,q+vPos.z*.7,.55,1.2); spec=.08;` });
   const collar = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ell(23.5, 17, DEPTH - 1.6), true), 96, 4.6, 14, true);
   const funnel = new THREE.CylinderGeometry(1, .78, 15, 64, 8, true); funnel.rotateX(Math.PI / 2); funnel.scale(21.5, 15, 1); funnel.translate(0, 0, DEPTH - 8.5);
-  const gm = mat(e, { head: BUMP, frag: `float k=fbm3(vPos*.35); col=mix(vec3(.30,.44,.20),vec3(.46,.58,.33),k); float gr=vn3(vPos*.95+4.); col=mix(col,vec3(.17,.38,.11),smoothstep(.60,.76,gr)*.6); n=bump(n,k*.8); spec=.3; emis=col*.12;` });
+  const gm = mat(e, { frag: `float k=fbm3(vPos*.35); col=mix(vec3(.30,.44,.20),vec3(.46,.58,.33),k); float gr=vn3(vPos*.95+4.); col=mix(col,vec3(.17,.38,.11),smoothstep(.60,.76,gr)*.6); n=bump(n,k*.8); spec=.3; emis=col*.12;` });
   add(g, new THREE.Mesh(collar, waxMat), new THREE.Mesh(funnel, waxMat));
   for (const s of [1, -1]) { const pts = []; for (let i = 0; i <= 14; i++) { const a = Math.PI * (i / 14), x = Math.cos(a) * 17.5, y = s * (Math.sin(a) * (PORE.b + 5.4) + .5); pts.push(V(x, y, DEPTH - 13 + Math.sin(a) * 1.2)); }
     add(g, new THREE.Mesh(tube(pts, t => 4.3 + 1.6 * Math.sin(Math.PI * t), 60, 18), gm)); }
