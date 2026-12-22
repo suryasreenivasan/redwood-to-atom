@@ -61,7 +61,7 @@ $('play').onclick = play; $('in').onclick = () => step(1); $('out').onclick = ()
 addEventListener('resize', () => { resize(); layoutStops(); }); still.addEventListener('change', wake);
 
 // one frame: ease towards the target, or follow the journey
-let last = 0, slow = 0, n = 0, clock = 0, idle = 0, climbs = 0, climbed = 0;
+let last = 0, slow = 0, n = 0, clock = 0, idle = 0, climbs = 0, climbed = 0, dropped = 0, floor = LEVELS.length - 1;
 function advance(dt) {
   if (playing) {
     if (playing.hold > 0) playing.hold -= dt;
@@ -80,16 +80,18 @@ function frame(t) {
   else { n = slow = 0; idle += dt; if (level && !at_rest && idle > .22 && fingers.size === 0) { at_rest = true; resize(); } if (!dirty) return; }
   dirty = false; draw(); if (playing) label(); if (busy) adapt(raw);
 }
-/** Too slow for a while: a level down. Smooth for a good while: try a level up, but give up on that after two failures. */
+/** Too slow for a while: a level down. Room to spare for a good while: a level up, but give up on that after a few failures. */
+const cost = l => .12 + .88 * (ratioOf(l) / ratioOf(0)) ** 2; // how long a picture takes at a level, compared with the best one; measured
 function adapt(raw) {
   if (raw > .25 || document.hidden || !document.body.dataset.ready) return; n++; slow += raw; if (n < 24) return; const avg = slow / n;
-  if (avg > 1 / 32) { if (climbed) { climbs++; climbed = 0; } n = slow = 0; if (level < LEVELS.length - 1) setLevel(level + (avg > 1 / 18 ? 2 : 1)); }
-  else if (n >= 100) { climbed = 0; if (avg < .0176 && level > 0 && climbs < 2) { climbed = 1; setLevel(level - 1); } n = slow = 0; }
+  if (dropped && level > 4 && avg > dropped * .93) { floor = level - 1; dropped = n = slow = 0; setLevel(floor); } // fewer effects did not help here, so have them back
+  else if (avg > 1 / 32) { if (climbed) { climbs++; climbed = 0; } n = slow = 0; if (level < floor) { dropped = avg; setLevel(Math.min(floor, level + (avg > 1 / 26 && level < 3 ? 2 : 1))); } }
+  else if (n >= 72) { climbed = dropped = 0; if (level > 0 && climbs < 4 && avg * cost(level - 1) / cost(level) < .0225) { climbed = 1; setLevel(level - 1); } n = slow = 0; }
 }
 /** Time two pictures of the forest and start at the level that should reach about 40 a second. */
 function startLevel() {
   const gl = world.renderer.getContext(), px = new Uint8Array(4), once = () => { const t = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
-  for (let i = 0; i < 4; i++) once(); const t = Math.min(once(), once(), once()), full = ratioOf(0) ** 2; let l = 0; while (l < 4 && t * (.12 + .88 * ratioOf(l) ** 2 / full) > 27) l++; setLevel(l);
+  for (let i = 0; i < 4; i++) once(); const t = Math.min(once(), once(), once()); let l = 0; while (l < 4 && t * cost(l) > 28) l++; setLevel(l);
 }
 resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); if (!frozen) startLevel(); label(); $('wait').classList.add('gone');
 // build the deeper levels in the background, nearest first
