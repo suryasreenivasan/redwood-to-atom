@@ -17,7 +17,10 @@ export function buildGranum() {
   const SECTION = `
    if(vPos.z>uCut) discard; bool cap=!front; vec3 P=vPos; if(cap){ float t=(uCut-vCam.z)/(vPos.z-vCam.z); P=mix(vCam,vPos,t); n=vec3(0.,0.,1.); }
    float yy=P.y-vBase-lift(P.x,vData.a); float k=abs(yy); vec3 mem=mix(vec3(.16,.42,.10),vec3(.30,.62,.16),smoothstep(.30,.62,vn3(vec3(P.x*.16,yy*.2+vBase,P.z*.16))));
-   if(cap){ float w=fwidth(yy); float m=smoothstep(${LU}-w,${LU}+w,k); float bead=vn2(vec2(P.x*.42+vBase*3.,sign(yy)*7.)); vec3 lum=vec3(.74,.82,.60)*(.88+.2*vn2(P.xy*.5)); vec3 mm=mix(vec3(.08,.27,.07),vec3(.22,.52,.12),smoothstep(.35,.7,bead)); mm=mix(mm,mm*1.45,.6*(1.-smoothstep(.3,1.1,abs(k-${LU}-${H}*.5)))*(1.-smoothstep(.1,.5,w))); col=mix(lum,mm,m); wrap=1.; spec=0.; }
+   if(cap){ float w=fwidth(yy); float m=smoothstep(${LU}-w,${LU}+w,k); float far=smoothstep(.10,.42,w); vec3 lum=mix(vec3(.10,.20,.14),vec3(.70,.78,.58),far)*(.9+.2*vn2(P.xy*.5));
+     float c=(k-${LU})/${H}*2.-1.,ac=abs(c); vec3 fat=mix(vec3(.56,.52,.36),vec3(.74,.52,.28),smoothstep(.62,.80,ac)); float row=vBase*1.7+sign(yy)*3.1; // lipid tails inside, heads on both faces
+     float gx=P.x/9.2+h11(row)*9.; float gi=floor(gx),rnd=h21(vec2(gi,row)); vec2 bl=vec2((fract(gx)-.5)*2.25,c*(.80-.12*rnd)); float lump_=.18*(vn2(vec2(P.x*.9,yy*.9)+row)-.5); float blob=1.-smoothstep(.92-w*.2,1.02+w*.2,length(bl)+lump_);
+     vec3 pr=(rnd<.34?vec3(.17,.46,.42):vec3(.22,.50,.17))*(.72+.5*vn2(vec2(P.x*.7,yy*.7)+row)); vec3 near=mix(mix(lum,fat,m),pr,blob); col=mix(near,mix(lum,vec3(.09,.26,.08),m),far); wrap=1.; spec=0.; }
    else { float px=length(fwidth(P.xz)); float b=0.; vec2 c=P.xz/17.; vec2 i0=floor(c); for(int a=0;a<4;a++){ vec2 o=i0+vec2(a&1,a>>1)-.5+0.*c; o=floor(c-.5)+vec2(a&1,a>>1); vec2 q=o+.5+.5*(h22(o+vBase)-.5); b=max(b,1.-smoothstep(.20,.36,length(c-q)));} col=mix(mem,vec3(.52,.78,.30),b*.75*(1.-smoothstep(3.,9.,px))); spec=.2; }
    emis=col*.10; `;
   const O = { uniforms: { uCut: cut }, vhead: 'varying vec3 vCam; varying float vBase; float lift(float x,float s){ if(s<.01) return 0.; float d=max(0.,abs(x)-235.); return (s-.5)*d*.16+10.*sin(d*.011+s*30.)*smoothstep(0.,160.,d); }', head: 'uniform float uCut; varying vec3 vCam; varying float vBase; float lift(float x,float s){ if(s<.01) return 0.; float d=max(0.,abs(x)-235.); return (s-.5)*d*.16+10.*sin(d*.011+s*30.)*smoothstep(0.,160.,d); }',
@@ -46,17 +49,17 @@ export function trimer() {
       const rot = euler((r() - .5) * .5, Math.PI / 2 - a + (r() - .5) * .8, upper ? .1 + r() * .3 : Math.PI + r() * .3, 'YXZ'); chl.push({ p: at(p), q: q.clone().multiply(rot) }); } }
   return { chl, mono, centre };
 }
-const EL = { C: [.27, .29, .30], H: [.86, .88, .88], N: [.20, .36, .86], O: [.82, .16, .12], Mg: [.42, .80, .16] };
+const EL = { C: [.43, .46, .47], H: [.86, .88, .88], N: [.20, .36, .86], O: [.82, .16, .12], Mg: [.42, .80, .16] };
 const helixPoints = (a, b, r = .23, pitch = .54) => { const d = b.clone().sub(a), L = d.length(), n = Math.ceil(L / pitch * 11), u = d.clone().normalize(), s = V().crossVectors(u, V(.3, .1, 1)).normalize(), t = V().crossVectors(u, s); return Array.from({ length: n + 1 }, (_, i) => { const f = i / n * L, w = f / pitch * 6.2832; return a.clone().addScaledVector(u, f).addScaledVector(s, r * Math.cos(w)).addScaledVector(t, r * Math.sin(w)); }); };
 function helices(k) { const { mono, centre } = trimer(), out = []; mono.forEach((c, m) => { const o = c.clone().sub(centre).normalize(), side = V(-o.z, 0, o.x);
   for (const [x, z, tx, tz, h] of [[.42, .1, .9, .5, 2.4], [-.42, -.1, -.9, -.5, 2.4], [.05, .95, .15, .1, 1.7]]) { const at = (s) => c.clone().addScaledVector(side, x + tx * s * .5 - tx * 0).addScaledVector(o, z + tz * s * .4).add(V(0, s * h, 0)); out.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPoints(at(-1), at(1)).map(p => p.multiplyScalar(k))), 220, .085 * k, 6)); } }); return out; }
 
 export function buildMembrane(quality) {             // unit: nm
-  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uFog.value.set(.035, .085, .075, .022); const r = rng(44), T = trimer();
+  const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uFog.value.set(.045, .10, .09, .014); const r = rng(44), T = trimer();
   const centres = []; for (let k = -3; k <= 3; k++) centres.push([D.y0 + k * D.repeat, 1], [D.y0 + k * D.repeat + D.gap + D.membrane, -1]);
   const heads = [], tails = [], prot = [], psii = [], oec = [];
   for (const [y, s] of centres) { const hero = y === D.y0, blobs = [];           // s: +1 when the stroma is above this membrane
-    for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) { const x = (i - 4 + (j % 2) * .5) * 9.2 + (r() - .5) * 1.6, z = -4.5 - j * 7.6 + (r() - .5) * 1.4; if (hero && Math.hypot(x - T.centre.x, z - T.centre.z) < 8) continue; const core = r() < .34; blobs.push([x, z, core ? 4.3 : 3.5]);
+    for (let i = 0; i < 9; i++) for (let j = 0; j < 7; j++) { const x = (i - 4 + (j % 2) * .5) * 8.7 + (r() - .5) * 1.2, z = -2.4 - j * 7.4 + (r() - .5) * 1.4; if (hero && Math.hypot(x - T.centre.x, z - T.centre.z) < 7.4) continue; const core = r() < .34; blobs.push([x, z, core ? 4.3 : 3.5]);
       const v = .85 + .3 * r(), sc = core ? V(4.3, 2.9, 3.1) : V(3.55, 2.35, 3.55); (core ? psii : prot).push({ m: trs(V(x, y - (core ? s * .3 : 0), z), euler(0, r() * 6, 0), sc), d: [v, v, v, r()] }); if (core) for (const w of [-1.5, 1.5]) oec.push({ m: trs(V(x + w, y - s * 3.1, z), euler(r() * 3, r() * 3, 0), V(1.35, 1.05, 1.3)), d: [v, v, v, r()] }); }
     if (hero) blobs.push([T.centre.x, T.centre.z, 3.7]);
     const near = Math.abs(y) < 14, step = near ? .8 : 1.15; if (Math.abs(y) > 40) continue;
@@ -64,7 +67,7 @@ export function buildMembrane(quality) {             // unit: nm
       for (const l of [1, -1]) { const hy = y + l * (D.membrane / 2 - .24) + (r() - .5) * .16, v = .85 + .3 * r(); heads.push({ p: [px, hy, pz], r: near ? .36 : .5, c: [.86 * v, .60 * v, .33 * v] }); if (near) for (const w of [-.14, .16]) { const a = V(px + w, hy - l * .3, pz + w * .5), b = V(px + w * 2 + (r() - .5) * .35, y + l * .12, pz + (r() - .5) * .4); tails.push({ m: rod(a, b, .075), d: [.80, .76, .56, 0] }); } } } }
   add(g, spheres(e, heads, { spec: .25 }), instances(new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), mat(e, { frag: 'spec=.1;' }), tails));
   const lump = new THREE.IcosahedronGeometry(1, 20), bumpy = { vert: 'float k=fbm3(p*3.1+aData.w*40.),k2=vn3(p*8.+aData.w*9.); p*=.78+.36*k+.12*k2; vObj=vec3(k,k2,0.);', wrap: .5 };
-  add(g, instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.10,.30,.12),vec3(.36,.68,.26),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), prot), instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.06,.24,.26),vec3(.26,.62,.56),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), psii), instances(new THREE.IcosahedronGeometry(1, 8), mat(e, { ...bumpy, frag: 'col=mix(vec3(.16,.30,.40),vec3(.45,.70,.72),vObj.x)*vData.rgb;' }), oec));
+  add(g, instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.16,.38,.16),vec3(.46,.78,.32),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), prot), instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.10,.32,.34),vec3(.34,.74,.68),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), psii), instances(new THREE.IcosahedronGeometry(1, 8), mat(e, { ...bumpy, frag: 'col=mix(vec3(.16,.30,.40),vec3(.45,.70,.72),vObj.x)*vData.rgb;' }), oec));
   // the hero light-harvesting trimer: helices, pigments and a ghost of its outer surface
   const ribbon = mat(e, { frag: 'col=mix(vec3(.55,.74,.62),vec3(.78,.86,.70),n.y*.5+.5); spec=.35;' }); helices(1).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
   const mol = chlorophyll(), balls = [], q = V(); for (const c of T.chl) mol.atoms.forEach(a => { if (a.el === 'H') return; q.fromArray(a.p).multiplyScalar(.1).applyQuaternion(c.q).add(c.p); const cc = c.hero ? [.50, .92, .22] : [.16, .56, .14]; balls.push({ p: q.toArray(), r: a.el === 'Mg' ? .13 : .085, c: a.el === 'Mg' ? [.95, 1, .55] : cc }); });
@@ -82,20 +85,20 @@ export function sampleRadius(n, zeta, r) {             // r^(2n) e^(-2 zeta r) i
 export function buildMolecule(quality) {             // unit: angstrom
   const g = new THREE.Group(), e = env({ uSky: { value: new THREE.Color(.58, .68, .66) }, uGround: { value: new THREE.Color(.24, .30, .28) }, uSun: { value: new THREE.Color(.72, .70, .60) } }); g.userData.env = e; e.uFog.value.set(.018, .034, .036, .0);
   const mol = chlorophyll(), T = trimer(), cloud = { value: 0 }; g.userData.cloud = cloud; const R = { C: .34, H: .21, N: .37, O: .36, Mg: .62 };
-  const tint = { head: 'uniform float uCloud;', uniforms: { uCloud: cloud } }, hide = 'if(uCloud>ign(gl_FragCoord.xy+17.)) discard;';
+  const tint = { head: 'uniform float uCloud;', vhead: 'uniform float uShrink;', uniforms: { uCloud: cloud } }, hide = '', thin = 'p.xz*=1.-uShrink; ', dim = 'col=mix(vec3(.018,.034,.036),col,exp((vPos.z-4.)*.085)*(1.-uCloud)); spec*=exp((vPos.z-4.)*.1);';
   const hero = T.chl[0], at = (c, p) => V(...p).applyQuaternion(c.q).add(c.p.clone().multiplyScalar(10)), pos = mol.atoms.map(a => at(hero, a.p));
   add(g, spheres(e, mol.atoms.map((a, i) => ({ p: pos[i].toArray(), r: R[a.el], c: EL[a.el] })), { ...tint, frag: hide, spec: .55 }));
   const sticks = []; mol.bonds.forEach(([a, b, o]) => { const m = pos[a].clone().lerp(pos[b], .5), rr = mol.atoms[b].el === 'H' ? .085 : a === 0 ? .07 : .115; for (const [x, y, k] of [[pos[a], m, a], [m, pos[b], b]]) { const c = EL[mol.atoms[k].el]; sticks.push({ m: rod(x, y, rr), d: [...c, 0] }); } });
-  add(g, instances(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), mat(e, { ...tint, frag: hide + 'spec=.4;' }), sticks));
+  add(g, instances(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), mat(e, { ...tint, vert: thin, frag: hide + 'spec=.4;' }), sticks));
   // neighbouring pigments and helices, dimmed so the hero stays readable
   const far = []; for (const c of T.chl) { if (c.hero || c.p.length() > 3.6) continue; mol.atoms.forEach(a => { if (a.el === 'H') return; const p = at(c, a.p), d = Math.min(1, 14 / p.length()); far.push({ p: p.toArray(), r: a.el === 'Mg' ? .62 : .5, c: a.el === 'Mg' ? [.26, .45, .16] : [.06 + .05 * d, .19 + .10 * d, .08 + .03 * d] }); }); }
-  add(g, spheres(e, far, { ...tint, frag: hide, spec: .1 }));
-  const ribbon = mat(e, { ...tint, frag: hide + 'col=vec3(.17,.24,.22); spec=.15;' }); helices(10).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
+  add(g, spheres(e, far, { ...tint, frag: dim, spec: .1 }));
+  const ribbon = mat(e, { ...tint, frag: 'col=vec3(.20,.29,.27); spec=.15;' + dim + 'if(uCloud>.97) discard;' }); helices(10).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
   // electron clouds: each dot is one random draw of where an electron could be found
-  const p = [], c = [], r = rng(99), CC = { Mg: [.62, 1, .34], N: [.42, .60, 1], C: [.78, .82, .80], O: [1, .42, .34], H: [.9, .9, .9] };
-  mol.atoms.forEach((a, i) => { const d = pos[i].length(); if (d > 7) return; const per = (a.el === 'Mg' ? 1500 : d < 3 ? 520 : 170) * quality; for (const [ne, n, z] of SHELLS[a.el]) for (let k = 0; k < ne * per; k++) { const rr = sampleRadius(n, z, r), u = 2 * r() - 1, f = r() * 6.2832, s = Math.sqrt(1 - u * u); p.push(pos[i].x + rr * s * Math.cos(f), pos[i].y + rr * u, pos[i].z + rr * s * Math.sin(f)); const w = n === 1 && a.el !== 'H' ? 1.25 : 1; c.push(...CC[a.el].map(v => v * w)); } });
+  const p = [], c = [], r = rng(99), CC = { Mg: [.62, 1, .34], N: [.42, .60, 1], C: [.50, .54, .53], O: [1, .42, .34], H: [.9, .9, .9] };
+  mol.atoms.forEach((a, i) => { const d = pos[i].length(); if (d > 5.2) return; const per = (a.el === 'Mg' ? 1700 : a.el === 'N' ? 1500 : 620) * quality; for (const [ne, n, z] of SHELLS[a.el]) for (let k = 0; k < ne * per; k++) { const rr = sampleRadius(n, z, r), u = 2 * r() - 1, f = r() * 6.2832, s = Math.sqrt(1 - u * u); p.push(pos[i].x + rr * s * Math.cos(f), pos[i].y + rr * u, pos[i].z + rr * s * Math.sin(f)); const w = n === 1 && a.el !== 'H' ? 1.25 : 1; c.push(...CC[a.el].map(v => v * w)); } });
   const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  const pts = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: { uCloud: cloud, uSize: { value: 2 }, uGain: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+  const pts = new THREE.Points(pg, new THREE.ShaderMaterial({ uniforms: { uCloud: cloud, uSize: { value: 2 }, uGain: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: 'attribute vec3 color; varying vec3 vC; uniform float uSize; void main(){ vC=color; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_PointSize=uSize; }',
     fragmentShader: 'varying vec3 vC; uniform float uCloud,uGain; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=exp(-d*d*3.)*uCloud*uGain; gl_FragColor=vec4(vC,a); }' }));
   pts.frustumCulled = false; pts.renderOrder = 9; g.add(pts); g.userData.points = pts;

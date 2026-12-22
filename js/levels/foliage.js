@@ -51,7 +51,7 @@ export const NEEDLE_FRAG = /* glsl */`
   float band=smoothstep(.17-bw,.27+bw,av)*(1.-smoothstep(.70-bw,.80+bw,av));
   vec3 q=vec3(vUv.x*150.,vUv.y*13.,sd*50.); float g=vn3(q);
   band*=smoothstep(.02,.1,vUv.x)*(1.-smoothstep(.9,.97,vUv.x))*(.82+.18*g*uDetail+.18*(1.-uDetail)*.5);
-  col=mix(green*1.22,vec3(.60,.70,.66),band*.84); col*=1.-.16*exp(-pow((av-.17)/.05,2.)); spec=.10;
+  col=mix(green*1.22,vec3(.70,.79,.76),band*.9); col*=1.-.12*exp(-pow((av-.17)/.05,2.)); spec=.10;
  } else { col=green*.92; col*=1.-.3*exp(-pow(av/.07,2.)); spec=.42; }
  col*=.72+.28*smoothstep(0.,.18,vUv.x);
  emis=green*.16*max(0.,dot(-n,L)); `;
@@ -86,8 +86,8 @@ export function buildBranch() {                      // unit: m
   const main = new THREE.CatmullRomCurve3(limb), hero = stem[0].clone().multiplyScalar(1e-3);
   const branchlet = (start, dir, len, n, tilt) => { // a flat, drooping spray: one twig with shoots in two ranks
     const side = V().crossVectors(dir, V(0, .25, 1)).normalize(), pts = [];
-    for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push(start.clone().addScaledVector(dir, t * len).add(V(0, -.22 * len * t * t, 0))); }
-    for (let i = 0; i < 5; i++) twigs.push({ m: rod(pts[i], pts[i + 1], .0042 * (1.25 - i * .19)), d: [1, 1, 1, r()] });
+    const bend = (r() - .5) * .34; for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push(start.clone().addScaledVector(dir, t * len).addScaledVector(side, bend * len * t * t).add(V(0, -.26 * len * t * t, 0))); }
+    for (let i = 0; i < 5; i++) twigs.push({ m: rod(pts[i], pts[i + 1], .0027 * (1.3 - i * .19)), d: [1, 1, 1, r()] });
     const c = new THREE.CatmullRomCurve3(pts);
     for (let i = 0; i < n; i++) { const t = .12 + .88 * i / n, s = i % 2 ? 1 : -1, at = c.getPoint(t);
       const d = dir.clone().multiplyScalar(.75).addScaledVector(side, s * .8).add(V(0, -.18 - .3 * r(), (r() - .5) * .3)).normalize();
@@ -101,10 +101,10 @@ export function buildBranch() {                      // unit: m
     const d = tan.clone().multiplyScalar(.7).add(V(s * .35, s * .62 - .25, .1 + (r() - .5) * .9)).normalize();
     const start = p.clone(); const L = .34 + r() * .42;
     const end = start.clone().addScaledVector(d, L); if (Math.hypot(end.x, end.y) < .2 && end.z > 0) d.z -= .9, d.normalize(); // keep the view of the hero shoot clear
-    branchlet(start, d, L, 15, .9); }
+    if (r() < .14) continue; branchlet(start, d.add(V(0, 0, (r() - .5) * .5)).normalize(), L * (.55 + .6 * r()), 9 + Math.floor(L * 14), 1.0); }
   branchlet(V(-.55, .24, -.33), hero.clone().sub(V(-.55, .24, -.33)).normalize(), hero.distanceTo(V(-.55, .24, -.33)) * .985, 9, .3);
   // drooping branches behind, filling the crown
-  for (let i = 0; i < 26; i++) { const p = V((r() - .42) * 7, (r() - .45) * 6, -2.2 - r() * 4.5); for (let k = 0; k < 3; k++) branchlet(p.clone().add(V(r() * .5, r() * .3, 0)), V(r() - .3, -.35 - .4 * r(), r() - .5).normalize(), .6 + r() * .6, 11, 1.1); }
+  for (let i = 0; i < 30; i++) { const p = V((r() - .4) * 7, (r() - .4) * 6, -2.4 - r() * 4); for (let k = 0; k < 4; k++) branchlet(p.clone().add(V(r() * .5, r() * .3, 0)), V(r() - .3, -.35 - .4 * r(), r() - .5).normalize(), .5 + r() * .5, 13, 1.1); }
   add(g, instances(geo, mat(e, { head: 'uniform float uDetail;', uniforms: { uDetail: { value: 0 } }, frag: NEEDLE_FRAG + 'col*=mix(1.,.62,smoothstep(-.4,-3.5,vPos.z));' }), shoots));
   const twigMat = mat(e, { frag: 'float k=vn3(vPos*400.); col=mix(vec3(.33,.27,.15),vec3(.36,.22,.13),k); ' });
   add(g, instances(woody, twigMat, twigs), new THREE.Mesh(tube(limb, t => .075 * (1 - t) ** 1.2 + .004, 90, 10), mat(e, { head: BUMP, frag: 'float k=fbm3(vPos*vec3(26.,60.,26.)); col=mix(vec3(.2,.14,.1),vec3(.45,.32,.24),k); n=bump(n,k*.012);' })));

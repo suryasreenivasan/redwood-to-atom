@@ -30,7 +30,7 @@ vec3 fogged(vec3 c,float viewDist){float d=viewDist/uScale; return mix(uFog.rgb,
 const base = o => Object.assign({
   uScale: { value: 1 }, uFog: { value: new THREE.Vector4(0, 0, 0, 0) }, uNear: { value: new THREE.Vector2(.03, .12) },
   uSky: { value: new THREE.Color(.62, .7, .68) }, uGround: { value: new THREE.Color(.2, .24, .2) }, uSun: { value: new THREE.Color(.8, .76, .66) },
-  uTime: G.uTime, uPx: G.uPx }, o);
+  uShrink: { value: 0 }, uTime: G.uTime, uPx: G.uPx }, o);
 
 /** Lit surface material. `vert` may change p (local position) and nn (normal); `frag` fills in col, n, spec, alpha, emis. */
 export function mat(env, { vert = '', frag = '', head = '', vhead = '', uniforms = {}, wrap = .35, ...opts } = {}) {
@@ -77,8 +77,8 @@ export function spheres(env, list, { frag = '', uniforms = {}, head = '', spec =
   g.instanceCount = n;
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: { ...env, ...uniforms }, alphaToCoverage: !opts.transparent, ...opts,
-    vertexShader: `attribute vec4 aC,aT; uniform float uScale; varying vec3 vC; varying vec2 q; varying float vR; varying vec4 vT; varying vec3 vPos;
-void main(){ vPos=aC.xyz; vec4 mv=modelViewMatrix*vec4(aC.xyz,1.); vR=aC.w*uScale; q=position.xy*1.12; vC=mv.xyz; vT=aT; mv.xy+=q*vR; gl_Position=projectionMatrix*mv; }`,
+    vertexShader: `attribute vec4 aC,aT; uniform float uScale; varying vec3 vC; varying vec2 q; varying float vR; varying vec4 vT; varying vec3 vPos; uniform float uShrink;
+void main(){ vPos=aC.xyz; vec4 mv=modelViewMatrix*vec4(aC.xyz,1.); vR=aC.w*uScale*(1.-uShrink); q=position.xy*1.12; vC=mv.xyz; vT=aT; mv.xy+=q*vR; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `${NOISE}${LIGHT} uniform mat4 projectionMatrix; varying vec3 vC; varying vec2 q; varying float vR; varying vec4 vT; varying vec3 vPos; ${head}
 void main(){ float r2=dot(q,q); float w=fwidth(r2); float cov=1.-smoothstep(1.-w,1.+w*.3,r2); if(cov<.02) discard;
  float z=sqrt(max(0.,1.-r2)); vec3 n=vec3(q,z),col=vT.rgb,emis=vec3(0.); vec3 p=vC+n*vR; float alpha=1.,spec=${spec.toFixed(2)};
