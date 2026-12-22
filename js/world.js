@@ -14,10 +14,10 @@ const um = 1e-6, nm = 1e-9, A = 1e-10;
 // Levels are drawn in this order, so the leaf surface (whose pore you look through) comes after the cells behind it.
 // `sun` points at the light; `shade` gives the half-widths (in units) of the sharp and the wide shadow map.
 export const LEVELS = [
-  { id: 'forest', unit: 1, build: buildForest, alpha: H => logFade(1.0, 2.2, H), sun: [-.55, .62, -.56], shade: [15, 175], ao: .75, R: .035, shafts: H => logFade(1.2, 5, H), dof: H => .010 * logFade(9, 2.4, H),
-    tick: (g, H) => { g.userData.nearK.value = logFade(10, 16, H); }, open: g => { g.userData.nearK.value = 1; } },
-  { id: 'branch', unit: 1, build: buildBranch, alpha: H => logFade(16, 9, H) * logFade(.085, .15, H), sun: [-.55, .62, -.56], shade: [.32, 3.4], ao: .8, R: .05, dof: H => .012 * logFade(3, .5, H) },
-  { id: 'shoot', unit: 1e-3, build: buildShoot, alpha: H => logFade(.44, .24, H) * logFade(1.0e-3, 1.7e-3, H), sun: [-.58, .70, -.16], shade: [16, 120], ao: .9, R: .06, dof: H => .016 + .012 * logFade(.1, .02, H) },
+  { id: 'forest', unit: 1, build: buildForest, alpha: H => logFade(1.5, 2.5, H), sun: [-.55, .62, -.56], shade: [15, 175], ao: .75, R: .035, shafts: H => logFade(1.2, 5, H) * (1 - .4 * logFade(60, 140, H)), dof: H => .010 * logFade(9, 2.4, H),
+    tick: (g, H) => { g.userData.nearK.value = logFade(10, 16, H); g.userData.env.uHaze.value = 1 + 1.5 * logFade(120, 34, H); }, open: g => { g.userData.nearK.value = 1; } },
+  { id: 'branch', unit: 1, build: buildBranch, alpha: H => logFade(16, 9, H) * logFade(.15, .21, H), sun: [-.55, .62, -.56], shade: [.32, 3.4], ao: .8, R: .05, dof: H => .012 * logFade(3, .5, H) },
+  { id: 'shoot', unit: 1e-3, build: buildShoot, alpha: H => logFade(.30, .21, H) * logFade(1.0e-3, 1.7e-3, H), sun: [-.58, .70, -.16], shade: [16, 120], ao: .9, R: .06, dof: H => .016 + .012 * logFade(.1, .02, H) },
   { id: 'cell', unit: um, build: buildCell, alpha: H => logFade(520 * um, 330 * um, H) * logFade(1.9 * um, 3.4 * um, H), sun: [-.35, .80, .30], shade: [12, 75], ao: .7, R: .07, dof: H => .022 },
   { id: 'chloroplast', unit: um, build: buildChloroplast, alpha: H => logFade(100 * um, 70 * um, H) * logFade(.40 * um, .70 * um, H), sun: [-.35, .72, .60], shade: [.75, 3.1], ao: 1, R: .05,
     tick: (g, H) => { g.userData.cut.value = .02 + 2.2 * logFade(5.6 * um, 11 * um, H); }, open: g => { g.userData.cut.value = .02; } },
@@ -34,7 +34,7 @@ const VIEW = [
   [4.6 * um, 0, -.03, .10, -.05], [.62 * um, .0, -.02, .16, .10], [26 * nm, 0, 0, .12, .06], [2.85 * nm, .16, -.20, 0, 0], [.95 * nm, 0, 0, 0, 0], [.46 * nm, 0, 0, 0, 0]];
 // Backdrop by view height: top colour, bottom colour, then the glow of the hidden sun (x, y, tightness, strength).
 const SKY = [
-  [150, .62, .74, .78, .44, .55, .53, .33, .84, 3.4, .22], [42, .60, .72, .72, .42, .53, .47, .32, .86, 3.4, .22], [14, .56, .67, .63, .38, .49, .41, .28, .90, 3.6, .22], [3, .50, .62, .54, .30, .41, .31, .25, .92, 3, .20], [.9, .38, .48, .38, .20, .29, .20, .25, .92, 2.4, .16], [.12, .27, .36, .26, .12, .19, .12, .25, .92, 2.4, .10], [2e-3, .24, .33, .24, .11, .18, .12, .25, .92, 2.4, .06],
+  [150, .58, .70, .75, .42, .53, .52, .33, .84, 4.2, .22], [42, .60, .72, .72, .42, .53, .47, .32, .86, 3.4, .22], [14, .56, .67, .63, .38, .49, .41, .28, .90, 3.6, .22], [3, .50, .62, .54, .30, .41, .31, .25, .92, 3, .20], [.9, .38, .48, .38, .20, .29, .20, .25, .92, 2.4, .16], [.12, .27, .36, .26, .12, .19, .12, .25, .92, 2.4, .10], [2e-3, .24, .33, .24, .11, .18, .12, .25, .92, 2.4, .06],
   [2e-4, .40, .54, .26, .22, .35, .14, .4, .9, 2, .0], [20 * um, .40, .54, .26, .20, .33, .13, .4, .9, 2, .0], [6 * um, .20, .33, .14, .09, .17, .06, .4, .9, 2, 0], [.6 * um, .07, .15, .09, .035, .09, .055, .4, .9, 2, 0], [26 * nm, .04, .10, .09, .02, .055, .05, .4, .9, 2, 0], [2.6 * nm, .022, .042, .046, .010, .020, .022, .4, .9, 2, 0], [.5 * nm, .012, .020, .024, .004, .008, .010, .4, .9, 2, 0]];
 
 export class World {
@@ -66,7 +66,7 @@ export class World {
   /** The forest as seen from the branch, drawn once. Out of focus, it is the backdrop for everything from the branch to the needle. */
   surroundings(l) {
     const r = this.renderer, W = 1024, h = 512, H = 1.5, g = l.group, e = g.userData.env, rt = new THREE.WebGLRenderTarget(W, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cam = new THREE.PerspectiveCamera(2 * Math.atan(BAKE_TY) * 180 / Math.PI, 2, 3, 900); cam.position.z = CAM * H;
-    const keep = [this.pivot.rotation.clone(), r.getRenderTarget(), G.uPx.value, G.uAsp.value]; this.pivot.rotation.set(0, 0, 0); this.sky(1.6); g.visible = true; g.scale.setScalar(1); e.uScale.value = 1; const near = e.uNear.value; e.uNear.value = new THREE.Vector2(6, 11); this.lens(h, 2);
+    const keep = [this.pivot.rotation.clone(), r.getRenderTarget(), G.uPx.value, G.uAsp.value]; this.pivot.rotation.set(0, 0, 0); this.sky(1.6); e.uHaze.value = 2.5; g.visible = true; g.scale.setScalar(1); e.uScale.value = 1; const near = e.uNear.value; e.uNear.value = new THREE.Vector2(6, 11); this.lens(h, 2);
     r.setRenderTarget(rt); this.post.bgU.kF.value = 0; r.render(this.post.bg, this.post.flat); r.render(this.scene, cam); g.visible = false; e.uNear.value = near; this.post.bgU.tF.value = rt.texture; this.pivot.rotation.copy(keep[0]); r.setRenderTarget(keep[1]); G.uPx.value = keep[2]; G.uAsp.value = keep[3];
   }
   sky(H) { const c = track(SKY, H); G.uBgA.value.set(c[0], c[1], c[2]); G.uBgB.value.set(c[3], c[4], c[5]); G.uGlow.value.set(c[6], c[7], c[8], c[9]); }
@@ -74,7 +74,7 @@ export class World {
   render(s, time = 0) {
     const H = this.H = viewHeight(s, this.aspect), r = this.renderer, [px, py, pitch, yaw] = track(VIEW, s), k = s / H, P = this.post; G.uTime.value = time;
     this.ensure(this.levels[0]); this.camera.position.set(px * k, py * k, CAM); this.pivot.rotation.set(pitch + this.orbit.x, yaw + this.orbit.y, 0); this.sky(H);
-    const b = P.bgU, off = this.tall ? -.30 : 0; b.kF.value = logFade(3.4, 1.2, H) * logFade(260 * um, 900 * um, H); b.lod.value = 2.2 + 3.1 * logFade(1.6, .06, H); b.T.value.set(P.P.value.x, P.P.value.y, 0, off); b.rot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(this.pivot.rotation).transpose()); { const f = 1 - .45 * logFade(.9, .05, H); b.dim.value.set(f, f, f); }
+    const b = P.bgU, off = this.tall ? -.30 : 0; b.kF.value = logFade(4.2, 2.4, H) * logFade(260 * um, 900 * um, H); b.lod.value = 2.2 + 3.1 * logFade(1.6, .06, H); b.T.value.set(P.P.value.x, P.P.value.y, 0, off); b.rot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(this.pivot.rotation).transpose()); { const f = 1 - .45 * logFade(.9, .05, H); b.dim.value.set(f, f, f); }
     P.pass(P.bg, null); this.drawn = [];
     for (const l of this.levels) {
       const a = l.alpha(H); if (a < .004) continue; const g = this.ensure(l), e = g.userData.env, scale = l.unit / H; this.drawn.push([l.id, a]);

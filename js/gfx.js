@@ -39,7 +39,7 @@ const SHADE = /* glsl */`
  if(trans>0.) lc+=trans*alb*tint*(sun*(max(0.,-nl)*.8+.55*pow(max(0.,dot(-v,uL)),3.))+.45*mix(uSky,uGround,up)*ao);
  vec3 hv=normalize(uL+v); float nh=max(dot(n,hv),0.),lh=max(dot(uL,hv),.05),r4=rough*rough; r4*=r4; float q_=nh*nh*(r4-1.)+1.; float D=min(r4/(q_*q_*max(.1,lh*lh)*(rough*4.+2.)),24.);
  vec3 rf=reflect(-v,n); float ru=dot(rf,uUp); float fr=pow(1.-nv,5.)*(1.-rough*.75); vec3 er=mix(uGround,uSky*1.25,smoothstep(-.35,.5,ru))+uSky*1.6*smoothstep(.72-.3*rough,1.,ru)*(1.-rough);
- lc+=spec*(sun*D*max(nl,0.)*(.04+.96*pow(1.-lh,5.))*3.1+er*(.04*(1.-.4*rough)+fr*.6)*ao);`;
+ lc+=spec*(sun*D*max(nl,0.)*(.04+.96*(1.-rough)*(1.-rough)*pow(1.-lh,5.))*3.1+er*(.04*(1.-.4*rough)+fr*.6)*ao);`;
 const DUMMY = (() => { const t = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); t.compareFunction = THREE.LessEqualCompare; return t; })();
 /** Until a level has its shadow maps, its shaders read this one-pixel map. It must exist on the graphics card before the first draw. */
 export function prime(renderer) { const rt = new THREE.WebGLRenderTarget(1, 1, { depthTexture: DUMMY }); renderer.setRenderTarget(rt); renderer.clear(); renderer.setRenderTarget(null); }
@@ -127,6 +127,11 @@ export function instances(geo, material, list) {
   list.forEach((e, i) => { mesh.setMatrixAt(i, e.m); d.set(e.d || [1, 1, 1, 0], i * 4); });
   mesh.geometry = geo.clone(); mesh.geometry.setAttribute('aData', new THREE.InstancedBufferAttribute(d, 4));
   mesh.frustumCulled = false; return mesh;
+}
+/** The same, split into blocks that can be skipped when they are out of view. Nearest first, so hidden leaves cost little. */
+export function patches(geo, material, list, cell, pad = 1.5, tall = 1e9) {
+  const m = new Map(), g = new THREE.Group(); for (const e of list) { const a = e.m.elements, k = Math.floor(a[12] / cell) + ',' + Math.floor(a[13] / tall) + ',' + Math.floor(a[14] / cell); m.has(k) ? m.get(k).push(e) : m.set(k, [e]); }
+  for (const l of m.values()) { l.sort((a, b) => b.m.elements[14] - a.m.elements[14]); const x = instances(geo, material, l); x.computeBoundingSphere(); x.boundingSphere.radius += pad; x.frustumCulled = true; g.add(x); } return g;
 }
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export function trs(p, q, s) { return new THREE.Matrix4().compose(p, q || new THREE.Quaternion(), typeof s === 'number' ? V(s, s, s) : s || V(1, 1, 1)); }

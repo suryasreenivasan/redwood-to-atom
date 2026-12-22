@@ -1,6 +1,6 @@
 // The shoot (unit: millimetre) and the branch that carries it (unit: metre). Everything green above the needle is made
 // from the same needles: they are drawn into textures of single shoots, and those shoots grow into the boughs of the forest.
-import { THREE, V, env, mat, instances, trs, euler, frame, rod, tube, add, bake, paint, TILE, spheres } from '../gfx.js';
+import { THREE, V, env, mat, instances, patches, trs, euler, frame, rod, tube, add, bake, paint, TILE, spheres } from '../gfx.js';
 import { rng, clamp } from '../scale.js';
 
 export const NEEDLE = { L: 19, W: 2.1, u0: .5, v0: .46 };     // hero needle: 19 x 2.1 mm; target inside one stomatal band
@@ -70,7 +70,7 @@ export const shootAtlas = r => once(r, 'shoot', () => {
     for (const up of [0, 1]) { const q = euler(up * Math.PI, 0, 0), at = trs(V(up * BOX.w, (k + .5) * BOX.h, 0), q); all.push(instances(geo, leafy, [{ m: at, d: [1, 1, 1, k * .23] }]), instances(st, wood, [{ m: at }])); } }
   const o = { w: 1024, h: 1024, box: [BOX.x0, BOX.x0 + 2 * BOX.w, 0, 4 * BOX.h], depth: 60 }; return { c: bake(r, all, { ...o, kind: 1, clear: [.24, .36, .16] }), n: bake(r, all, { ...o, kind: 2 }) };
 });
-const cardGeo = (() => { let g; return () => { if (g) return g; g = new THREE.PlaneGeometry(BOX.w, BOX.h, 5, 2); g.translate(BOX.x0 + BOX.w / 2, 0, 0); return g; }; })();
+const cardGeo = (() => { let g; return () => { if (g) return g; g = new THREE.PlaneGeometry(BOX.w, BOX.h, 3, 1); g.translate(BOX.x0 + BOX.w / 2, 0, 0); return g; }; })();
 /** Foliage read from an atlas: softened edges that keep their coverage far away, relief from the baked normals. */
 const LEAFCARD = (tile, size) => /* glsl */`
  vec2 q=${tile}; vec4 t=texture2D(tC,q); t.a=1.-t.a; float lod=clamp(log2(max(length(fwidth(q))*${size},1.))/5.,0.,1.),th=mix(.45,.33,lod),w=fwidth(t.a)*.7+.04; alpha=smoothstep(th-w,th+w,t.a); if(alpha<max(.05,uMinA)) discard;
@@ -127,22 +127,24 @@ export const boughMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { co
 
 /** Bark: rgb = slope across, slope up, height; a = weathering. One tile is about 1.7 m around and 3.6 m tall. */
 export const barkTexture = r => once(r, 'bark', () => {
-  const H = `float hgt(vec2 u){ u=fract(u); float p=u.x*15.+2.1*(tn(u*vec2(4.,3.),vec2(4.,3.))-.5)+.9*(tn(u*vec2(15.,8.)+3.,vec2(15.,8.))-.5)+.22*(tn(u*vec2(50.,40.),vec2(50.,40.))-.5); float id=mod(floor(p+.5),15.),e=abs(fract(p+.5)-.5);
-   float open_=smoothstep(.15,.75,tn(vec2(id*3.+.5,u.y*6.+id),vec2(45.,6.))),w=mix(.07,.36,open_); float deep=mix(1.,smoothstep(0.,w,e),mix(.45,1.,open_)),dome=sqrt(clamp(e*2.,0.,1.));
-   float q=u.x*47.+2.2*(tn(u*vec2(8.,5.)+7.,vec2(8.,5.))-.5)+.7*(tn(u*vec2(47.,18.)+3.,vec2(47.,18.))-.5); float s=1.-smoothstep(0.,.42,abs(fract(q)-.5)); s*=smoothstep(.25,.75,tn(vec2(mod(floor(q),47.)*3.+.5,u.y*13.),vec2(141.,13.)));
-   float fib=tn(u*vec2(130.,8.)+vec2(0.,tn(u*vec2(20.,10.),vec2(20.,10.))),vec2(130.,8.)),fi2=tn(u*vec2(310.,26.),vec2(310.,26.)); return deep*(.34+.30*dome-.20*s+.10*tn(u*vec2(9.,14.)+5.,vec2(9.,14.)))+(.20*fib+.13*fi2)*(.25+.75*deep); }`;
-  return paint(r, 1024, 2048, 'vec2 e=1./vec2(1024.,2048.),x=vec2(e.x,0.),y=vec2(0.,e.y); o=vec4(.5+(hgt(uv-x)-hgt(uv+x))*3.6,.5+(hgt(uv-y)-hgt(uv+y))*3.6,hgt(uv),.65*tn(uv*vec2(6.,5.)+2.,vec2(6.,5.))+.35*tn(uv*vec2(31.,12.),vec2(31.,12.)));', { head: TILE + H });
+  // Long plates that lock into each other: cells ten times taller than wide, with fibres running up them.
+  const H = `vec3 pl(vec2 p,vec2 per,float s){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int k=0;k<15;k++){ vec2 g=vec2(k%5-2,k/5-1),q=mod(i+g,per),o=h22(q+s); vec2 r=g+o-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=h21(q+s+3.); } else b=min(b,d); } return vec3(sqrt(b)-sqrt(a),id,sqrt(a)); }
+  vec4 all_(vec2 u){ u=fract(u); vec2 w=u; w.x+=.022*(tn(u*vec2(4.,3.),vec2(4.,3.))-.5)+.012*(tn(u*vec2(14.,16.),vec2(14.,16.))-.5)+.0030*(tn(u*vec2(40.,70.),vec2(40.,70.))-.5);
+   vec3 A=pl(w*vec2(19.,4.),vec2(19.,4.),0.),B=pl(w*vec2(47.,11.),vec2(47.,11.),9.); float f=tn(w*vec2(190.,9.),vec2(190.,9.)),f2=tn(w*vec2(420.,34.),vec2(420.,34.)),cr=tn(u*vec2(33.,75.),vec2(33.,75.));
+   float wd=mix(.30,.85,tn(u*vec2(9.,7.)+3.,vec2(9.,7.))),a=smoothstep(0.,wd,A.x+.05*(cr-.5)),b=smoothstep(0.,.42,B.x); a=.35*a+.65*sqrt(a); float h=a*(.42+.16*A.y+.15*b)+(.55+.45*a)*(.15*f+.10*f2); return vec4(h,A.y,B.y,f); }
+  float hgt(vec2 u){ return all_(u).x; }`;
+  return paint(r, 1024, 2048, 'vec2 e=1./vec2(1024.,2048.),x=vec2(e.x,0.),y=vec2(0.,e.y); o=vec4(.5+(hgt(uv-x)-hgt(uv+x))*3.,.5+(hgt(uv-y)-hgt(uv+y))*3.,hgt(uv),.40*tn(uv*vec2(6.,5.)+2.,vec2(6.,5.))+.25*all_(uv).y+.15*all_(uv).z+.20*all_(uv).w);', { head: TILE + H });
 });
 export const TRUNK = { x: -4.4, z: -4.6, r: 1.35 };       // the hero tree at the height of the branch, metres
 /** Bark shading. Needs tBark; `centre` is the trunk's axis (x, z). k: strength of the relief. */
 export const bark = (centre, k = 1) => /* glsl */`
  float ba=atan(vPos.x-${centre}.x,vPos.z-${centre}.y)*.15915494; vec4 bk=texture2D(tBark,vec2(ba*5.+vData.a*3.,vPos.y/3.6+vData.a*7.),-.4); vec3 bu=toView(vec3(0.,1.,0.)),bt=normalize(cross(bu,n));
  float big=vn2(vec2(ba*9.+vData.a*40.,vPos.y*.16)),moss=vn2(vec2(ba*14.,vPos.y*.5));
- float hue=fract(vData.a*7.7); col=mix(vec3(.125,.074,.054),mix(vec3(.30,.205,.155),vec3(.40,.235,.155),bk.w*.7+hue*.4),smoothstep(.12,.70,bk.z)); col=mix(col,vec3(.41,.375,.33),smoothstep(.36,.85,bk.w*.45+big*.5+hue*.18)*smoothstep(.35,.75,bk.z)*.85); col*=.70+.45*smoothstep(.2,.9,bk.z)+.12*bk.w;
- n=normalize(n+(bt*(bk.x-.5)*2.+bu*(bk.y-.5)*1.2)*${(k * 1.7).toFixed(2)}); ao*=.25+.75*smoothstep(.04,.50,bk.z); rough=.9; spec=.45; `;
+ float hue=fract(vData.a*7.7),hb=smoothstep(.10,.80,bk.z); col=mix(vec3(.255,.145,.105),mix(vec3(.30,.200,.155),vec3(.40,.245,.170),bk.w*.7+hue*.35),hb); col=mix(col,vec3(.40,.345,.295),smoothstep(.36,.9,bk.w*.45+big*.5+hue*.18)*smoothstep(.35,.85,bk.z)*.62); col*=.74+.42*hb+.10*bk.w;
+ n=normalize(n+(bt*(bk.x-.5)*2.+bu*(bk.y-.5)*1.2)*${(k * 1.7).toFixed(2)}); ao*=.38+.62*smoothstep(.08,.55,bk.z); rough=.9; spec=.4; `;
 
 /** The bough the hero shoot belongs to (metres). The branch and shoot levels both draw it, so nothing changes as one fades into the other. */
-const LIMB = () => [V(TRUNK.x, .1, TRUNK.z), V(-3, .55, -3.2), V(-1.7, .5, -1.6), V(-.75, .3, -.5), V(-.12, .1, -.055), V(.35, -.35, .02), V(.8, -.95, 0)];
+const LIMB = () => [V(TRUNK.x, .1, TRUNK.z), V(-3, .55, -3.2), V(-1.7, .5, -1.6), V(-.72, .36, -.62), V(-.10, .19, -.30), V(.42, -.12, -.20), V(.95, -.72, -.16)];
 const limbR = t => .075 * (1 - t) ** 1.2 + .004;
 export const heroBough = r0 => once(r0, 'hero', () => {
   const r = rng(21), S = new Spray(r), hero = shootGeometry(1, 1).stem[0].clone().multiplyScalar(1e-3), main = new THREE.CatmullRomCurve3(LIMB());
@@ -168,7 +170,7 @@ export function buildShoot(quality, renderer) {                       // unit: m
   const wood = mat(e, { frag: `float k=fbm3(vPos*vec3(1.4)),l=vn2(vec2(vUv.x*70.,vUv.y*7.)); col=mix(vec3(.24,.33,.10),vec3(.46,.30,.13),smoothstep(.62,.05,vUv.x+(k-.5)*.5)); col*=.72+.45*l; n=bump(n,k*.22+l*.14); rough=.6; ao*=.75;` });
   add(g, instances(tube(stem, t => 1.05 - .65 * t, 90, 12), wood, [{ m: new THREE.Matrix4() }]));
   const near = S.shoots.filter(s => s.p.length() < .17), far = S.shoots.filter(s => s.p.length() >= .17 && s.p.length() < 1.3), low = shootGeometry(10, 6, 11, { flat: true, hero: false });
-  add(g, instances(low.geo, leafy(e, .5), near.map(mm)), instances(tube(low.stem, t => 1.0 - .6 * t, 40, 7), stalk(e), near.map(mm)), instances(cardGeo(), shootMaterial(e, renderer), far.map(mm)));
+  add(g, patches(low.geo, leafy(e, .5), near.map(mm), 90, 120, 90), instances(tube(low.stem, t => 1.0 - .6 * t, 40, 7), stalk(e), near.map(mm)), patches(cardGeo(), shootMaterial(e, renderer), far.map(mm), 260, 130, 260));
   add(g, new THREE.Mesh(twigTubes(S.curves.filter(c => c.p.length() < .6), 1e3), mat(e, { frag: WOOD('.001') })), new THREE.Mesh(tube(LIMB().map(p => p.multiplyScalar(1e3)), t => limbR(t) * 1e3, 400, 16), mat(e, { frag: LIMBWOOD('.001') })));
   add(g, drops(e, geo, r, 210));
   return g;
@@ -184,14 +186,15 @@ function drops(e, geo, r, count) {
 
 export function buildBranch(quality, renderer) {                      // unit: m
   const g = new THREE.Group(), e = env({ ...FOLIAGE_ENV, uHaze: .012 }); g.userData.env = e;
-  const { geo, stem } = shootGeometry(5, 4), r = rng(22), woody = new THREE.CylinderGeometry(.8, 1, 1, 7), S = heroBough(renderer), one = [{ m: trs(V(), null, 1e-3), d: [1, 1, 1, .37] }];
+  const { geo, stem } = shootGeometry(5, 4), r = rng(22), woody = new THREE.CylinderGeometry(.8, 1, 1, 5, 1, true), S = heroBough(renderer), one = [{ m: trs(V(), null, 1e-3), d: [1, 1, 1, .37] }];
   // other limbs of the same tree, above, below and behind
   const wood = [], more = new Spray(rng(23)); for (const [y, az, L, dr] of [[2.6, .15, 4.6, .24], [3.4, .75, 4.2, .2], [1.7, 1.35, 3.6, .3], [-1.9, .55, 4.4, .3], [-2.9, 1.2, 4.0, .28], [-1.3, -.35, 3.2, .3], [-3.8, .2, 4.6, .3], [4.6, .4, 4.4, .2], [1.2, 2.2, 3.2, .3], [-.6, 2.7, 3.4, .3]]) {
     const dir = V(Math.cos(az), 0, -Math.sin(az)), a = V(TRUNK.x, y, TRUNK.z).addScaledVector(dir, 1.0), pts = [0, .25, .5, .75, 1].map(t => a.clone().addScaledVector(dir, t * L).add(V((r() - .5) * .3 * t, .25 * Math.sin(t * 3) - dr * L * t * t, (r() - .5) * .3 * t))), c = new THREE.CatmullRomCurve3(pts);
     more.limb(c, L, V(-dir.x * .2, 1, -dir.z * .2).normalize(), { gap: .085, reach: .9, from: .16, droop: .4, down: .5, keep: p => p.z < .3 && Math.hypot(p.x, p.y) > .9 }); wood.push(tube(pts, t => .062 * (1 - t) ** 1.1 + .005, 60, 8)); }
-  const close = .30, near = S.shoots.filter(s => s.p.length() < close), far = [...S.shoots.filter(s => s.p.length() >= close), ...more.shoots], low = shootGeometry(5, 4, 11, { flat: true, hero: false });
-  add(g, instances(geo, leafy(e, 0), one), instances(low.geo, leafy(e, 0), near), instances(cardGeo(), shootMaterial(e, renderer, { frag: 'ao*=mix(1.,.55,smoothstep(-.6,-4.,vPos.z));' }), far));
-  add(g, instances(woody, mat(e, { frag: TWIG_FRAG }), more.twigs), new THREE.Mesh(twigTubes(S.curves, 1), mat(e, { frag: WOOD('1.') })), instances(tube(low.stem, t => 1.0 - .6 * t, 30, 6), stalk(e), near), instances(tube(stem, t => 1.05 - .65 * t, 40, 7), stalk(e), one));
+  const close = .30, near = S.shoots.filter(s => s.p.length() < close), far = [...S.shoots.filter(s => s.p.length() >= close), ...more.shoots], low = shootGeometry(4, 4, 11, { flat: true, hero: false });
+  const green = leafy(e, 0), tip = stalk(e), cards = shootMaterial(e, renderer, { frag: 'ao*=mix(1.,.55,smoothstep(-.6,-4.,vPos.z));' });
+  add(g, instances(geo, green, one), patches(low.geo, green, near, .12, .13, .12), patches(cardGeo(), cards, far.filter(s => s.p.length() < 1.6), .4, .13, .4), patches(cardGeo(), cards, far.filter(s => s.p.length() >= 1.6), 1.6, .13, 1.6));
+  add(g, patches(woody, mat(e, { frag: TWIG_FRAG }), more.twigs, 1.6, .2, 1.6), new THREE.Mesh(twigTubes(S.curves, 1), mat(e, { frag: WOOD('1.') })), patches(tube(low.stem, t => 1.0 - .6 * t, 12, 5), tip, near, .12, .13, .12), instances(tube(stem, t => 1.05 - .65 * t, 40, 7), tip, one));
   const limbMat = mat(e, { frag: LIMBWOOD('1.') }); add(g, new THREE.Mesh(tube(LIMB(), limbR, 160, 14), limbMat), ...wood.map(w => new THREE.Mesh(w, limbMat)));
   const trunk = new THREE.CylinderGeometry(TRUNK.r * .96, TRUNK.r * 1.04, 16, 96, 40, true); trunk.translate(TRUNK.x, 0, TRUNK.z);
   add(g, instances(trunk, mat(e, { head: 'uniform vec2 uTrunk; uniform sampler2D tBark;', uniforms: { uTrunk: { value: new THREE.Vector2(TRUNK.x, TRUNK.z) }, tBark: { value: barkTexture(renderer) } }, frag: bark('uTrunk') }), [{ m: new THREE.Matrix4(), d: [1, 1, 1, .5] }]));
