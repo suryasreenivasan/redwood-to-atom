@@ -1,5 +1,9 @@
 # Comparison log
 
+The first version is described first, and the graphics upgrade that followed it [further down](#graphics-upgrade).
+
+## First version
+
 Each level was rendered, set beside the references in [references.md](references.md), corrected, and rendered again.
 
 | Level | Round 1: what was wrong, and the fix | Round 2: what was wrong, and the fix |
@@ -16,4 +20,68 @@ Each level was rendered, set beside the references in [references.md](references
 | Chlorophyll | Neighbouring pigments crowded it, and a second copy showed through. Dimmed them and moved the fade | A side chain ran into the ester group (hydrogens 0.9 Å apart). Searched for angles without clashes, then compared the ring with the PDB |
 | Magnesium | Too few dots to read as a cloud, and a visible dither pattern. More dots; the balls now shrink into the clouds | Nitrogen clouds are now clear, at the right distance from magnesium |
 
-Still not right: twigs on the hero branch are too regular, and the grana are less crowded than in most micrographs.
+Still not right after this: twigs on the hero branch are too regular, and the grana are less crowded than in most micrographs. The upgrade below deals with both.
+
+## Graphics upgrade
+
+The same view before and after, at 1920 x 1080.
+
+![Forest, before and after](before-after/forest.jpg)
+![Tree, before and after](before-after/tree.jpg)
+![Branch, before and after](before-after/branch.jpg)
+![Needle, before and after](before-after/needle.jpg)
+![Cell, before and after](before-after/cell.jpg)
+![Chloroplast, before and after](before-after/chloroplast.jpg)
+![Membrane, before and after](before-after/membrane.jpg)
+
+### What looked fake, worst first
+
+1. **Forest:** flat grey fog, thin trees that all looked like the same cone, bare ground, nothing to show the size.
+2. **Tree:** painted stripes for bark, with sharp black lines. Boughs like banana leaves.
+3. **Branch:** twigs as regular as a comb, big round leaves close to the camera, an empty teal background.
+4. **Shoot and needle:** one flat green, like plastic, with no light coming through and nothing behind.
+5. **Chloroplast:** few stacks and a lot of empty space.
+6. **Cell:** washed out, spots like leopard print, walls hard to see.
+7. **Pores and stoma:** guard cells like camouflage, smeared wax.
+8. **Granum:** a barcode that shimmered.
+9. **Membrane:** proteins like lumps of clay, with no shade where things touch.
+10. **Chlorophyll and magnesium:** right, but flat and too dark around the molecule.
+
+### Every level: light
+
+Colours are now added up as light and then turned into a picture the way film does it. Each level has a sun with real shadows, soft shade in corners, light shining through leaves, and blur in front of and behind the subject. Mist lies in the valley, and beams of sun come through gaps in the canopy.
+
+### Round by round
+
+| Level | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Forest, tree | New trees: fluted trunks, bare for a long way up, whole boughs with hanging sprays. Shadows and mist | Bark was still striped: rebuilt as interlocking plates. Ferns, shrubs, fallen logs and a far tree line | Bark ridges made longer, crowns fuller, sunbeams added. The floor looked like a lawn: now clumps of sorrel over dark litter. The walker had become invisible: now in an orange cape |
+| Branch | Twigs and shoots now grow with gaps, bends and uneven lengths. The forest shows behind, out of focus | Round leaves on nearby boughs replaced by real sprays | The limb now swells where it leaves the trunk. White specks were leaves shining like mirrors when seen edge-on: fixed |
+| Shoot, needle | Light through the needles, brown tips, water drops, foliage behind | Less glare, and undersides of the right paleness | |
+| Pores, stoma | Wax drawn as fine rods, guard cells you can see into | Pointed cells and shiny patches removed, the raised collar matched to its neighbours | |
+| Cell | Deeper greens, clearer walls, blur with distance | Softer spots on the chloroplasts, purple nucleus, calmer hero chloroplast | |
+| Chloroplast, granum | Stacks packed as tightly as in micrographs, starch, enzyme grains | Proteins on the cut face vary in size and spacing. The fine lines soften when they get too small to draw | |
+| Membrane | Proteins built from beads, with shade where they touch | Smoother surfaces, clearer colours | |
+| Chlorophyll, magnesium | Reflections and shadows on the atoms, a soft glow under the dots | The surroundings lifted out of black | |
+
+On a phone, the cut through the granum and the electron clouds arrived too late, because they followed the height of the picture. They now follow its short side.
+
+### Speed
+
+Measured on a laptop with Intel UHD graphics at 1366 x 768, old and new in turn. Times are milliseconds per picture, averaged over the 13 stops.
+
+| | Before | After |
+|---|---|---|
+| The running page, choosing its own quality level | 21.9 | 22.9 |
+| Full quality, forced | 25.4 | 32.8 |
+| First picture, first visit (seconds) | 1.6 | 4.2 to 4.9 |
+| Every level ready, first visit (seconds) | 2.5 | 10 |
+
+There are seven quality levels. The page times the forest to pick the first one, then moves up or down as it goes. Lower levels draw fewer pixels, and the last two also drop effects. When you stop, it draws one picture at full quality. `dev/bench.js`, `dev/live.html` and `dev/load.html` repeat these measurements.
+
+### Still not right
+
+- From far away, the tree crowns still look a little like stacked shelves.
+- The bark plates are cleaner and more regular than real bark, which also has moss, scars and burns.
+- The first visit takes about 3 seconds longer, while the browser prepares the new shaders.
+- Granum and membrane are still the slowest stops, at about 25 to 35 pictures a second.

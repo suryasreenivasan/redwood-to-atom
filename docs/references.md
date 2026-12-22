@@ -30,6 +30,8 @@ What the models are based on, and where I had to guess. No reference picture is 
 ## What is simplified
 
 - **Colour** is real down to the cell. In the chloroplast, green is right overall, but the shades that separate its parts are chosen. From the granum down, colour is a convention: things smaller than a wavelength of light have none.
+- **Light.** A cell or a membrane has no sun and casts no shadows you could see. From the cell down, light, shadow and blur are there to show depth.
+- **The walker** in the forest is the right height, but the orange cape is brighter than life so that you can find it.
 - **Clear walls.** Cell walls are drawn like glass, and the camera passes through the wall of the cell.
 - **Proteins** are lumpy outlines of about the right size. The pigments inside the light-harvesting trimer are the right number, in two layers, but not at their crystal positions.
 - **Chlorophyll's ring** is drawn flat. In crystals of a close relative the magnesium sits [about 0.4 Å out of the plane](https://pmc.ncbi.nlm.nih.gov/articles/PMC387996), and something, often water or a protein side chain, is bound to it.
