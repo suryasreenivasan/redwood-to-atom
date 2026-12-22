@@ -1,5 +1,5 @@
 // Inside the leaf. Unit: micrometre. Origin: a thylakoid membrane inside the hero chloroplast.
-import { THREE, V, env, mat, instances, spheres, trs, aim, euler, add } from '../gfx.js';
+import { THREE, V, env, mat, instances, patches, paint, spheres, trs, aim, euler, add } from '../gfx.js';
 import { rng } from '../scale.js';
 
 export const CHL = { x: 2.7, y: 1.12, z: 1.9 };             // half-axes of the hero chloroplast
@@ -9,12 +9,13 @@ export function chloroplastGeometry(detail = 24) { // a lens, a little fuller th
   s.computeVertexNormals(); return s; }
 /** Outside of a chloroplast: a clear skin over deep green; the grana inside show through as faint, darker grains, as in a light microscope. */
 export const OUTSIDE = /* glsl */`
- vec2 gq=vObj.xz*2.7+vData.a*17.; vec2 gi=floor(gq); float dot_=0.; for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){vec2 o=vec2(i,j);vec2 c=gi+o+.15+.7*h22(gi+o);dot_=max(dot_,(.6+.4*h21(gi+o+7.))*(1.-smoothstep(.05,.55,length(gq-c))));}
- float px=length(fwidth(gq)); dot_=mix(dot_,.4,smoothstep(.35,1.1,px)); float rim_=1.-abs(dot(n,v));
+ float dot_=texture2D(tDots,(vObj.xz*2.7+vData.a*17.)*.0625).r,rim_=1.-abs(dot(n,v));
  col=mix(vec3(.215,.415,.070),vec3(.105,.270,.035),dot_*.55)*vData.rgb; col=mix(col,vec3(.36,.56,.13),pow(rim_,2.5)*.65); col*=.88+.24*vn3(vPos*.55); rough=.6; spec=.38; wrap=.45; trans=.85; tint=vec3(1.1,1.2,.45); `;
+/** The grains, sixteen by sixteen, worked out once. */
+const DOTS = r => ({ head: 'uniform sampler2D tDots; ', uniforms: { tDots: { value: paint(r, 512, 512, 'vec2 q=uv*16.,i=floor(q); float d=0.; for(int k=0;k<9;k++){ vec2 g=i+vec2(k%3-1,k/3-1),c=g+.15+.7*h22(mod(g,16.)); d=max(d,(.6+.4*h21(mod(g,16.)+7.))*(1.-smoothstep(.05,.55,length(q-c)))); } o=vec4(d);') } } });
 /** Depth of clear water and protoplasm: things sink into the light behind them with distance from the plane in focus. */
 const DEEP = (z, k) => `float clear_(vec3 P,float d){ return exp(min(0.,P.z-${z.toFixed(2)})*uHaze)*(1.-smoothstep(${(z + 4 * k).toFixed(2)},${(z + 14 * k).toFixed(2)},P.z)*.35); }`;
-export function buildCell(quality) {
+export function buildCell(quality, renderer) {
   const g = new THREE.Group(), e = env({ uSky: [.50, .62, .36], uGround: [.24, .34, .13], uSun: [2.3, 2.2, 1.5], uHaze: .030, uExp: 1.05 }, DEEP(1, 1)); g.userData.env = e;
   e.uNear.value.set(.12, .5);
   const r = rng(9), cells = [{ c: V(-1.5, 15.2, -5), r: V(19, 16.6, 16), hero: 1 }];
@@ -30,19 +31,20 @@ export function buildCell(quality) {
       if (placed.some(o => o.distanceTo(at) < 3.5)) continue; placed.push(at);
       const v = .82 + .36 * r(), t = aim(nn).multiply(euler((r() - .5) * .3, r() * 6.28, (r() - .5) * .3)); chl.push({ m: trs(at, t, V(.80 + .34 * r(), .85 + .35 * r(), .84 + .3 * r())), d: [v * (.92 + .2 * r()), v, v * .9, r()] });
       if (i % 3 === 0) { const mp = c.c.clone().add(p.clone().multiplyScalar(.87).add(V((r() - .5) * 4, (r() - .5) * 4, (r() - .5) * 4))); if (mp.length() > 5) mito.push({ m: trs(mp, euler(r() * 6, r() * 6, 0), .8 + .4 * r()), d: [1, 1, 1, r()] }); } } }
-  add(g, instances(lens, mat(e, { frag: OUTSIDE }), chl), instances(mg, mat(e, { frag: 'col=mix(vec3(.58,.36,.20),vec3(.76,.54,.33),vn3(vPos*4.)); wrap=.4; trans=.5; rough=.5;' }), mito));
+  const skin = mat(e, { ...DOTS(renderer), frag: OUTSIDE }), close = c => { const a = c.m.elements; return Math.hypot(a[12], a[13], a[14]) < 26; };
+  add(g, instances(lens, skin, chl.filter(close)), patches(chloroplastGeometry(6), skin, chl.filter(c => !close(c)), 30, 3, 30), instances(mg, mat(e, { frag: 'col=mix(vec3(.58,.36,.20),vec3(.76,.54,.33),vn3(vPos*4.)); wrap=.4; trans=.5; rough=.5;' }), mito));
   const kern = instances(new THREE.SphereGeometry(1, 36, 24), mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, frag: 'float f=1.-abs(dot(n,v)); float s=fbm3(vObj*3.4+vData.a*9.); col=mix(vec3(.44,.30,.60),vec3(.70,.56,.86),smoothstep(.25,.75,s)); float nu=length(vObj-vec3(.22,.12,.30)+.1*s); col=mix(vec3(.30,.16,.46),col,smoothstep(.24,.42,nu)); col=mix(col,vec3(.80,.76,.90),pow(f,3.)*.7); alpha=.86+.14*f; wrap=.4; trans=.5; tint=vec3(1.,.85,1.1); rough=.5; spec=.4;' }), nuc);
   const shell = (list, frag, order) => { const m = instances(blob, mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, vert: 'float k=vn3(p*1.9+aData.w*31.)-.5; p*=1.+k*.13; ', frag }), list); m.renderOrder = order; m.userData.noShadow = true; return m; };
-  add(g, kern, shell(vac, 'float f=1.-abs(dot(n,v)); col=vec3(.62,.78,.46); alpha=.02+.16*smoothstep(.72,.97,f); spec=.5; rough=.35; trans=.5;', 2));
+  add(g, kern, shell(vac, 'float f=1.-abs(dot(n,v)); if(f<.70) discard; col=vec3(.62,.78,.46); alpha=.18*smoothstep(.72,.97,f); spec=.5; rough=.35; trans=.5;', 2));
   // cell wall: clear, and brighter than anything else where you look along it, with the dark edge that bent light leaves beside it
-  add(g, shell(walls, 'float f=1.-abs(dot(n,v)); float a=smoothstep(.78,.90,f)*(1.-.35*smoothstep(.93,.99,f)),b=smoothstep(.50,.78,f)*(1.-a); col=mix(vec3(.16,.27,.08),vec3(.86,.94,.66),a); emis=lin(col)*a*.45; alpha=(.03+.42*b+.95*a)*mix(.8,1.,step(vData.a,.0001)); spec=.5; rough=.3; trans=.4;', 3));
+  add(g, shell(walls, 'float f=1.-abs(dot(n,v)); if(f<.48) discard; float a=smoothstep(.78,.90,f)*(1.-.35*smoothstep(.93,.99,f)),b=smoothstep(.50,.78,f)*(1.-a); col=mix(vec3(.16,.27,.08),vec3(.86,.94,.66),a); emis=lin(col)*a*.45; alpha=(.45*b+.97*a)*mix(.8,1.,step(vData.a,.0001)); spec=.5; rough=.3; trans=.4;', 3));
   return g;
 }
 
 /** The hero chloroplast, cut open. Unit: micrometre. */
-export function buildChloroplast(quality) {
+export function buildChloroplast(quality, renderer) {
   const g = new THREE.Group(), e = env({ uSky: [.95, 1.10, .76], uGround: [.40, .54, .27], uSun: [2.5, 2.35, 1.6], uHaze: .75, uExp: 1.2 }, 'float clear_(vec3 P,float d){ return exp(min(0.,P.z+.12)*uHaze); }'); g.userData.env = e;
-  const cut = { value: 3 }; g.userData.cut = cut; const r = rng(31), C = { head: 'uniform float uCut;', uniforms: { uCut: cut } };
+  const cut = { value: 3 }; g.userData.cut = cut; const r = rng(31), dots = DOTS(renderer), C = { head: dots.head + 'uniform float uCut;', uniforms: { ...dots.uniforms, uCut: cut } };
   const outer = chloroplastGeometry(48), shell = (k, frag) => instances(outer, mat(e, { ...C, frag }), [{ m: trs(V(0, -.05, 0), null, k), d: [1, 1, 1, .2] }]);
   const flow = x => .055 * (1 - Math.cos(1.45 * x)), lean = x => Math.atan(.055 * 1.45 * Math.sin(1.45 * x)); // everything follows the curve of the chloroplast
   // two envelope membranes; the cut edge shows both as pale lines

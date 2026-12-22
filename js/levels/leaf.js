@@ -27,8 +27,8 @@ export function buildLeaf() {
  float on=step(.12,h21(id+9.))*step(.45,band); if(hero) on=1.;
  vec2 d=q-c; if(!hero){ float tw=(rn.x-.5)*.35; d=vec2(d.x*cos(tw)-d.y*sin(tw),d.x*sin(tw)+d.y*cos(tw))/(.9+.2*rn.y); } float el=length(d/vec2(21.,14.5)); float st=on*(1.-smoothstep(.97,1.05,el));
  // ordinary skin cells: long, with slanting ends, bending round the pores
- float qy=q.y+5.*(vn2(vec2(q.x*.006,q.y*.05))-.5)+on*sign(d.y)*6.*exp(-pow(max(el-1.,0.)/.33,2.)); float rw=floor(qy/15.),fy=fract(qy/15.)*15.; float len=mix(80.,165.,h11(rw*1.7+2.)),cx=(q.x+h11(rw)*300.+(fy-7.5)*(h11(rw*3.3)-.5)*3.6)/len; float fx=fract(cx)*len,tone_=h21(vec2(floor(cx),rw));
- float edge=min(min(fx,len-fx),min(fy,15.-fy)); float dome=sqrt(smoothstep(0.,6.5,edge));
+ float qy=q.y+5.*(vn2(vec2(q.x*.006,q.y*.05))-.5)+on*sign(d.y)*6.*exp(-pow(max(el-1.,0.)/.33,2.)); float rw=floor(qy/15.),fy=fract(qy/15.)*15.; float len=mix(80.,165.,h11(rw*1.7+2.)),cx=(q.x+h11(rw)*300.+(fy-7.5)*(h11(rw*3.3)-.5)*1.7)/len; float fx=fract(cx)*len,tone_=h21(vec2(floor(cx),rw));
+ float dome=sqrt(smoothstep(0.,6.5,min(fy,15.-fy)))*mix(.45,1.,sqrt(smoothstep(0.,4.5,min(fx,len-fx))));
  float ring=on*exp(-pow((el-1.20)/.17,2.));                     // the cells around a pore form a raised collar
  dome=mix(dome,1.,on*(1.-smoothstep(1.15,1.5,el)));
  float mott=vn2(q*.045)*.6+vn2(q*.11+9.)*.4,lump=vn2(q*.33)*.6+vn2(q*.8+4.)*.4;
@@ -46,12 +46,12 @@ export function buildLeaf() {
   // hero stoma: raised collar, sloping wall, two sunken guard cells and an open pore between them
   const ell = (a, b, z, n = 48) => Array.from({ length: n }, (_, i) => V(Math.cos(i / n * 6.2832) * a, Math.sin(i / n * 6.2832) * b, z));
   const waxMat = mat(e, { head: WAX, frag: `float px=length(fwidth(vPos)),fine=1.-smoothstep(.10,.34,px),deep=smoothstep(${(DEPTH - 15).toFixed(1)},${(DEPTH - 1).toFixed(1)},vPos.z); vec2 q=vPos.xy; float a=atan(q.y/14.5,q.x/21.); vec2 w=mix(vec2(a*17.,vPos.z),q,smoothstep(.55,.9,abs(normalize(vN*mat3(modelViewMatrix)).z)));
-    float lump=vn3(vPos*.33)*.6+vn3(vPos*.8+4.)*.4,rod_=fine>0.?mix(.5,rods(w*.85)*.65+rods(w*1.7+7.)*.35,fine):.5,wx=clamp(.5+1.1*(lump-.35),0.,1.)*mix(.45,1.,deep); col=mix(vec3(.24,.37,.16),vec3(.60,.69,.65),wx*(.62+.60*rod_)*.92); n=bump(n,lump*1.2+rod_*.62*wx*fine); rough=mix(.5,.9,wx); spec=mix(1.,.4,wx); ao*=mix(.30,1.,deep); trans=.3; tint=vec3(1.1,1.15,.6);` });
+    float lump=vn3(vPos*.33)*.6+vn3(vPos*.8+4.)*.4,rod_=fine>0.?mix(.5,rods(w*.85)*.65+rods(w*1.7+7.)*.35,fine):.5,wx=clamp(.72+1.1*(lump-.35),0.,1.)*mix(.40,1.,deep); col=mix(vec3(.19,.32,.15),vec3(.60,.69,.65),wx*(.62+.60*rod_)*.92); n=bump(n,lump*.8+rod_*.62*wx*fine); rough=mix(.6,.9,wx); spec=mix(.6,.35,wx); ao*=mix(.30,1.,deep); trans=.3; tint=vec3(1.1,1.15,.6);` });
   const collar = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ell(23.8, 17.2, DEPTH - 2.4), true), 128, 4.6, 16, true);
   const funnel = new THREE.CylinderGeometry(1, .80, 15, 96, 10, true); funnel.rotateX(Math.PI / 2); funnel.scale(21.5, 15, 1); funnel.translate(0, 0, DEPTH - 8.5);
   // guard cells: clear, turgid sausages with a few chloroplasts inside and a thickened lip along the pore
   const gm = mat(e, { frag: `float px=length(fwidth(vPos)); float s=vn3(vPos*.24+2.),gr=smoothstep(.52,.70,vn3(vPos*.40+11.)); float lip=length(vPos.xy/vec2(13.6,${(PORE.b + 1.0).toFixed(1)})); float f=1.-max(dot(n,v),0.);
-    col=mix(vec3(.17,.33,.10),vec3(.27,.43,.16),s); col=mix(col,vec3(.075,.21,.035),gr*.72*(1.-.6*f)); col=mix(col,vec3(.44,.56,.34),.75*exp(-pow((lip-1.06)/.10,2.))); col=mix(col,vec3(.36,.52,.24),f*f*.6); n=bump(n,vn3(vPos*1.6)*.10+s*.5); rough=.34; spec=1.5; trans=.7; tint=vec3(1.1,1.2,.5); ao*=mix(.45,1.,smoothstep(1.55,1.05,lip));` });
+    col=mix(vec3(.17,.33,.10),vec3(.27,.43,.16),s); col=mix(col,vec3(.075,.21,.035),gr*.72*(1.-.6*f)); col=mix(col,vec3(.44,.56,.34),.75*exp(-pow((lip-1.06)/.10,2.))); col=mix(col,vec3(.36,.52,.24),f*f*.6); n=bump(n,vn3(vPos*1.1)*.05+s*.5); rough=.42; spec=.85; trans=.7; tint=vec3(1.1,1.2,.5); ao*=mix(.45,1.,smoothstep(1.55,1.05,lip));` });
   add(g, new THREE.Mesh(collar, waxMat), new THREE.Mesh(funnel, waxMat));
   for (const s of [1, -1]) { const pts = []; for (let i = 0; i <= 18; i++) { const a = -.10 + (Math.PI + .20) * (i / 18), x = Math.cos(a) * 17.2, y = s * (Math.sin(a) * (PORE.b + 5.2) + .9); pts.push(V(x, y, DEPTH - 13 + Math.max(0, Math.sin(a)) * 1.4)); }
     add(g, new THREE.Mesh(tube(pts, t => 5.9 * Math.pow(Math.sin(Math.PI * (.10 + .80 * t)), .34) * (1 - Math.pow(Math.abs(2 * t - 1), 14)) + .02, 90, 24), gm)); }

@@ -3,13 +3,13 @@ import { THREE, NOISE, BACKDROP, G } from './gfx.js';
 import { CAM, FOV } from './scale.js';
 
 const NEAR = .02, FAR = 60, TAN = Math.tan(FOV * Math.PI / 360);
-const quad = (frag, uniforms, blend) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, transparent: !!blend, blending: blend ? THREE.CustomBlending : THREE.NoBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+const quad = (frag, uniforms, blend) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...uniforms, tRnd: G.tRnd }, depthTest: false, depthWrite: false, transparent: !!blend, blending: blend ? THREE.CustomBlending : THREE.NoBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 vUv; ${NOISE} ${frag}` }))); return s; };
 const DEPTH = `uniform highp sampler2D d; uniform vec4 P; float lin(float z){ return ${(NEAR * FAR).toFixed(3)}/(${FAR.toFixed(1)}-z*${(FAR - NEAR).toFixed(2)}); } float dep(vec2 q){ return lin(texture2D(d,q).r); }`;
 
 export class Post {
   constructor(renderer, samples) {
-    this.r = renderer; this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.r = renderer; this.vec = new THREE.Vector4(); this.box = null; this.flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const small = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
     this.rt = new THREE.WebGLRenderTarget(4, 4, { samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.a = small(); this.b = small(); this.c = small(); this.s = small();
@@ -51,14 +51,14 @@ export class Post {
   }
   size(w, h) { this.w = w; this.h = h; this.rt.setSize(w, h); const half = [Math.ceil(w / 2), Math.ceil(h / 2)]; for (const t of [this.a, this.b, this.c]) t.setSize(...half); const th = [Math.ceil(w / 4), Math.ceil(h / 4)]; this.s.setSize(...th);
     this.P.value.set(TAN * w / h, TAN, 2 / w, 2 / h); this.blU.px.value.set(1 / half[0], 1 / half[1]); this.coU.sp.value.set(1 / th[0], 1 / th[1]); }
-  pass(scene, target) { this.r.setRenderTarget(target); this.r.render(scene, this.flat); }
-  /** Blend the level in `rt` over the canvas. a: opacity; ao {R, K}; dof: blur as a fraction of the view height; shafts 0..1 */
-  finish(a, { ao = 0, R = .07, dof = 0, shafts = 0 }, out = null) {
+  pass(scene, target) { const box = this.box; if (box && target) { const k = target.width / this.w; target.scissor.set(Math.floor(box[0] * k), Math.floor(box[1] * k), Math.ceil(box[2] * k) + 1, Math.ceil(box[3] * k) + 1); target.scissorTest = true; } this.r.setRenderTarget(target); if (box && !target) { const g = this.r.state; g.scissor(this.vec.set(...box)); g.setScissorTest(true); } this.r.render(scene, this.flat); if (box) { if (target) target.scissorTest = false; else this.r.state.setScissorTest(false); } }
+  /** Blend the level in `rt` over the canvas. a: opacity; ao {R, K}; dof: blur as a fraction of the view height; shafts 0..1; box: draw only this part */
+  finish(a, { ao = 0, R = .07, dof = 0, shafts = 0 }, box = null, out = null) { this.box = box;
     this.coU.k.value = a; this.coU.A.value = ao; this.dfU.C.value = dof; this.coU.S.value = shafts;
     if (ao > .01) { this.aoU.R.value = R; this.pass(this.ao, this.a); this.blU.t.value = this.a.texture; this.pass(this.bl, this.b); }
     if (dof > 0) this.pass(this.df, this.c);
     if (shafts > 0) this.pass(this.sh, this.s);
-    this.pass(this.co, out);
+    this.pass(this.co, out); this.box = null;
   }
 }
 /** Half-angles (as tangents) covered by the baked out-of-focus surroundings. */

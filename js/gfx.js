@@ -2,17 +2,20 @@ import * as THREE from '../vendor/three/three.module.js';
 export { THREE };
 
 // Shared uniforms. Lengths called "view" are fractions of the screen height at the focus plane.
-export const G = { uTime: { value: 0 }, uPx: { value: 1 / 800 }, uBgA: { value: new THREE.Vector3() }, uBgB: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uBake: { value: 0 }, uMinA: { value: .004 } };
+/** Random numbers on a 256 x 256 grid; the second channel is the same grid shifted, so one lookup gives two neighbouring slices of 3-D noise. */
+const GRID = (() => { const N = 256, v = new Float32Array(N * N), d = new Uint16Array(N * N * 2); let s = 20261; for (let i = 0; i < N * N; i++) { s = (s * 1664525 + 1013904223) >>> 0; let x = s; x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; v[i] = (x >>> 0) / 4294967296; }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; d[i * 2] = THREE.DataUtils.toHalfFloat(v[i]); d[i * 2 + 1] = THREE.DataUtils.toHalfFloat(v[(y + 17) % N * N + (x + 37) % N]); }
+  const t = new THREE.DataTexture(d, N, N, THREE.RGFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
+export const G = { tRnd: { value: GRID }, uTime: { value: 0 }, uPx: { value: 1 / 800 }, uBgA: { value: new THREE.Vector3() }, uBgB: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uBake: { value: 0 }, uMinA: { value: .004 } };
 
 export const NOISE = /* glsl */`
+uniform highp sampler2D tRnd;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
-float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
-            mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+1.),f.x),f.y),f.z);}
+float vn2(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(tRnd,(i+f+.5)/256.,0.).r;}
+float vn3(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 s=textureLod(tRnd,(i.xy+vec2(37.,17.)*i.z+f.xy+.5)/256.,0.).rg;return mix(s.x,s.y,f.z);}
 float fbm2(vec2 p){return vn2(p)*.5+vn2(p*2.03+7.1)*.28+vn2(p*4.1+3.7)*.15+vn2(p*8.3)*.07;}
 float fbm3(vec3 p){return vn3(p)*.55+vn3(p*2.03+7.1)*.3+vn3(p*4.1+3.7)*.15;}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -88,8 +91,8 @@ void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView),
  ${opts.transparent ? 'alpha*=nf;' : ''}
  if(alpha<uMinA) discard;
  if(uBake>.5){ gl_FragColor=uBake<1.5?vec4(col*ao,alpha):vec4(n*.5+.5,alpha); return; }
- float sh=lit_*sunAt(at_,toLocal(n)); ${SHADE}
- gl_FragColor=vec4(mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),tone(lc+emis),clear_(vPos,length(vView)/uScale)),alpha); }`,
+ float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
+ vec3 out_=tone(lc+emis); float cl_=clear_(vPos,length(vView)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha); }`,
   });
 }
 /** Bump mapping from screen-space derivatives of a height given in local units. */
@@ -116,8 +119,8 @@ void main(){ float r2=dot(q,q); float w=fwidth(r2); float cov=1.-smoothstep(1.-w
  float nf=smoothstep(uNear.x,uNear.y,-p.z); ${opts.transparent ? '' : 'if(nf<ign(gl_FragCoord.xy)) discard;'} ${frag}
  ${opts.transparent ? 'alpha*=nf*cov;' : 'alpha=cov;'}
  vec4 cp=projectionMatrix*vec4(p,1.); gl_FragDepth=clamp(cp.z/cp.w*.5+.5,0.,1.);
- vec3 nL=normalize(n*mat3(modelViewMatrix)); vec3 P=vPos+nL*vR/uScale; float sh=lit_*sunAt(P,nL); ${SHADE}
- gl_FragColor=vec4(mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),tone(lc+emis),clear_(P,length(p)/uScale)),alpha); }` }));
+ vec3 nL=normalize(n*mat3(modelViewMatrix)); vec3 P=vPos+nL*vR/uScale; float sh=dot(n,uL)>-.13?lit_*sunAt(P,nL):0.; ${SHADE}
+ vec3 out_=tone(lc+emis); float cl_=clear_(P,length(p)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha); }` }));
   m.frustumCulled = false; return m;
 }
 
@@ -161,7 +164,7 @@ export function bake(renderer, objects, { w, h, box: [x0, x1, y0, y1], depth = 1
 /** A flat pattern computed per pixel, baked into a (tiling) texture. `frag` sets vec4 o from vec2 uv. */
 export function paint(renderer, w, h, frag, { repeat = true, head = '' } = {}) {
   const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping });
-  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `${NOISE} varying vec2 vUv; ${head} void main(){ vec2 uv=vUv; vec4 o=vec4(0.); ${frag} gl_FragColor=o; }` });
+  const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ uniforms: { tRnd: G.tRnd }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `${NOISE} varying vec2 vUv; ${head} void main(){ vec2 uv=vUv; vec4 o=vec4(0.); ${frag} gl_FragColor=o; }` });
   s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old); m.dispose(); return rt.texture;
 }
 /** Noise that repeats, for tiling textures. */

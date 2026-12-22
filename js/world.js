@@ -4,8 +4,8 @@ import { THREE, G, V, prime } from './gfx.js';
 import { CAM, FOV, viewHeight, logFade, track } from './scale.js';
 import { Post, BAKE_TX, BAKE_TY } from './post.js';
 import { buildForest } from './levels/forest.js';
-import { buildBranch, buildShoot } from './levels/foliage.js';
-import { buildLeaf } from './levels/leaf.js';
+import { buildBranch, buildShoot, HERO_ANGLE } from './levels/foliage.js';
+import { buildLeaf, DEPTH } from './levels/leaf.js';
 import { buildCell, buildChloroplast } from './levels/cell.js';
 import { buildGranum, buildMembrane, buildMolecule } from './levels/membrane.js';
 
@@ -20,13 +20,13 @@ export const LEVELS = [
   { id: 'shoot', unit: 1e-3, build: buildShoot, alpha: H => logFade(.30, .21, H) * logFade(1.0e-3, 1.7e-3, H), sun: [-.58, .70, -.16], shade: [16, 120], ao: .9, R: .06, dof: H => .016 + .012 * logFade(.1, .02, H) },
   { id: 'cell', unit: um, build: buildCell, alpha: H => logFade(520 * um, 330 * um, H) * logFade(1.9 * um, 3.4 * um, H), sun: [-.35, .80, .30], shade: [12, 75], ao: .7, R: .07, dof: H => .022 },
   { id: 'chloroplast', unit: um, build: buildChloroplast, alpha: H => logFade(100 * um, 70 * um, H) * logFade(.40 * um, .70 * um, H), sun: [-.35, .72, .60], shade: [.75, 3.1], ao: 1, R: .05,
-    tick: (g, H) => { g.userData.cut.value = .02 + 2.2 * logFade(5.6 * um, 11 * um, H); }, open: g => { g.userData.cut.value = .02; } },
+    tick: (g, H) => { const c = g.userData.cut.value = .02 + 2.2 * logFade(5.6 * um, 11 * um, H); g.children.forEach((x, i) => { if (i > 1) x.visible = c < 1.9; }); }, open: g => { g.userData.cut.value = .02; } },
   { id: 'leaf', unit: um, build: buildLeaf, alpha: H => logFade(9e-3, 5e-3, H) * (H > 44.6 * um ? 1 : 0), sun: [-.60, .70, .36], shade: [34, 62], ao: .8, R: .05, dof: H => .007 * logFade(400 * um, 150 * um, H) },
-  { id: 'granum', unit: nm, build: buildGranum, alpha: H => logFade(1.15 * um, .72 * um, H) * logFade(20 * nm, 31 * nm, H), sun: [-.35, .72, .60], shade: [260, 900], ao: .9, R: .05,
+  { id: 'granum', unit: nm, build: buildGranum, alpha: H => logFade(1.15 * um, .72 * um, H) * logFade(26 * nm, 36 * nm, H), sun: [-.35, .72, .60], shade: [260, 900], ao: .9, R: .05,
     tick: (g, H) => { g.userData.cut.value = 262 * logFade(.55 * um, .9 * um, H); }, open: g => { g.userData.cut.value = 0; } },
-  { id: 'membrane', unit: nm, build: buildMembrane, alpha: H => logFade(56 * nm, 33 * nm, H) * logFade(3.9 * nm, 5.0 * nm, H), sun: [-.40, .62, .68], shade: [9, 48], ao: 1, R: .07, dof: H => .008 },
+  { id: 'membrane', unit: nm, build: buildMembrane, alpha: H => logFade(56 * nm, 37 * nm, H) * logFade(3.9 * nm, 5.0 * nm, H), sun: [-.40, .62, .68], shade: [9, 48], ao: 1, R: .07, dof: H => .008 },
   { id: 'molecule', unit: A, build: buildMolecule, alpha: H => logFade(7.2 * nm, 5.3 * nm, H), sun: [-.40, .62, .68], shade: [14, 40], ao: 1, R: .06, fade: H => 1 - logFade(10.5 * A, 5.6 * A, H),
-    tick: (g, H, px) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, H); g.userData.env.uShrink.value = g.userData.cloud.value; g.userData.dim.value = logFade(5.4 * nm, 3.7 * nm, H); const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .62; const h = g.userData.halo.material.uniforms; h.uSize.value = px / 17; h.uGain.value = .012 / g.userData.dots; } },
+    tick: (g, H, px) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, H); g.userData.env.uShrink.value = g.userData.cloud.value; g.userData.dim.value = logFade(5.4 * nm, 3.7 * nm, H); g.userData.points.visible = g.userData.halo.visible = g.userData.cloud.value > .002; const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .62; const h = g.userData.halo.material.uniforms; h.uSize.value = px / 17; h.uGain.value = .012 / g.userData.dots; } },
 ];
 // Camera framing by view size: shift right, shift up (fractions of the view), look-down angle and turn (radians).
 const VIEW = [
@@ -77,14 +77,20 @@ export class World {
     const b = P.bgU, off = this.tall ? -.30 : 0; b.kF.value = logFade(4.2, 2.4, H) * logFade(260 * um, 900 * um, H); b.lod.value = 2.2 + 3.1 * logFade(1.6, .06, H); b.T.value.set(P.P.value.x, P.P.value.y, 0, off); b.rot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(this.pivot.rotation).transpose()); { const f = 1 - .45 * logFade(.9, .05, H); b.dim.value.set(f, f, f); }
     P.pass(P.bg, null); this.drawn = [];
     for (const l of this.levels) {
-      const a = l.alpha(H); if (a < .004) continue; const g = this.ensure(l), e = g.userData.env, scale = l.unit / H; this.drawn.push([l.id, a]);
+      const a = l.alpha(H); if (a < .004) continue; const g = this.ensure(l), e = g.userData.env, scale = l.unit / H; this.drawn.push([l.id, a]); const hole = l.id === 'cell' && H > 44.6 * um ? this.pore() : null; if (hole && (hole[2] < 2 || hole[3] < 2)) continue;
       g.visible = true; g.scale.setScalar(scale); e.uScale.value = scale; e.uL.value.set(...l.sun).normalize().applyEuler(this.pivot.rotation); e.uUp.value.set(0, 1, 0).applyEuler(this.pivot.rotation); if (l.tick) l.tick(g, H, this.ph);
-      r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); r.render(this.scene, this.camera); g.visible = false;
+      r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); if (hole) { this.rt.scissor.set(...hole); this.rt.scissorTest = true; r.setRenderTarget(this.rt); } r.render(this.scene, this.camera); this.rt.scissorTest = false; g.visible = false;
       // effects on a level that is only faintly there cost a lot and show little, so they arrive with it
       const kf = logFade(.35, .8, a) * (l.fade ? l.fade(H) : 1), fx = this.fx, o = { R: l.R, ao: fx > 0 && l.ao ? l.ao * kf : 0, dof: fx > 1 && l.dof ? l.dof(H) * kf : 0, shafts: fx > 0 && l.shafts ? l.shafts(H) : 0 };
       if (o.shafts) { const u = P.shU, inv = u.inv.value.multiplyMatrices(this.camera.matrixWorldInverse, g.matrixWorld).invert(); u.cam.value.set(0, 0, 0).applyMatrix4(inv); u.m.value.copy(l.mapM); u.sm.value = l.map; u.L.value.set(...l.sun).normalize(); u.off.value = off; }
-      P.finish(a, o);
+      P.finish(a, o, hole);
     }
+  }
+  /** The part of the picture (x, y, width, height in pixels, from the bottom left) in which the open pore lies. */
+  pore() {
+    this.pivot.updateMatrixWorld(true); this.camera.updateMatrixWorld(true); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = V();
+    for (const z of [DEPTH - 20, DEPTH]) for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; v.set(Math.cos(a) * 24, Math.sin(a) * 18, z).applyAxisAngle(V(0, 0, 1), HERO_ANGLE * Math.PI / 180).multiplyScalar(um / this.H).applyMatrix4(this.pivot.matrixWorld).applyMatrix4(this.camera.matrixWorldInverse); if (v.z > -.03) return [0, 0, this.pw, this.ph]; v.applyMatrix4(this.camera.projectionMatrix); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    const px = (t, n) => Math.min(n, Math.max(0, Math.round((t + 1) / 2 * n))), a = px(x0, this.pw), b = px(y0, this.ph); return [a, b, px(x1, this.pw) - a, px(y1, this.ph) - b];
   }
   /** Where a point given in metres from the target lands on screen, in CSS pixels. Used by the scale-bar tests. */
   project(p) { // p is relative to the target
