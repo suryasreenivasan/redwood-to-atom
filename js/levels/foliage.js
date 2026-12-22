@@ -78,7 +78,7 @@ const LEAFCARD = (tile, size) => /* glsl */`
 const CARD = { vhead: 'varying vec3 vT;', head: 'uniform sampler2D tC,tN; varying vec3 vT;', alphaToCoverage: true };
 export const shootMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = shootAtlas(r); return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
   vert: 'vT=mat3(modelViewMatrix)*instanceMatrix[0].xyz; float cu=(fract(aData.w*7.)-.35)*.0032; p.z-=cu*p.x*p.x+.004*p.y*p.y; p.y-=(fract(aData.w*13.)-.5)*.0022*p.x*p.x; ' + vert,
-  frag: LEAFCARD('vec2((vUv.x*.99+.005+(front?0.:1.))*.5,(floor(vData.a*3.999)+(front?vUv.y:1.-vUv.y)*.98+.01)*.25)', '1024.') + (o.after || '') + 'rough=front?.65:.5; spec=.18; ' + frag }); };
+  frag: LEAFCARD('vec2((vUv.x*.99+.005+(front?0.:1.))*.5,(floor(vData.a*3.999)+(front?vUv.y:1.-vUv.y)*.98+.01)*.25)', '1024.') + (o.after || '') + 'rough=front?.65:.5; spec=.18*(1.-.8*lod); ' + frag }); };
 
 // ---- how a bough grows ----------------------------------------------------------------------------------------------
 /** Side twigs in two ranks, each carrying shoots in two ranks, with the gaps, bends and uneven lengths of a real spray. */

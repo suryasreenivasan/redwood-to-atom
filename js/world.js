@@ -23,10 +23,10 @@ export const LEVELS = [
     tick: (g, H) => { const c = g.userData.cut.value = .02 + 2.2 * logFade(5.6 * um, 11 * um, H); g.children.forEach((x, i) => { if (i > 1) x.visible = c < 1.9; }); }, open: g => { g.userData.cut.value = .02; } },
   { id: 'leaf', unit: um, build: buildLeaf, alpha: H => logFade(9e-3, 5e-3, H) * (H > 44.6 * um ? 1 : 0), sun: [-.60, .70, .36], shade: [34, 62], ao: .8, R: .05, dof: H => .007 * logFade(400 * um, 150 * um, H) },
   { id: 'granum', unit: nm, build: buildGranum, alpha: H => logFade(1.15 * um, .72 * um, H) * logFade(26 * nm, 36 * nm, H), sun: [-.35, .72, .60], shade: [260, 900], ao: .9, R: .05,
-    tick: (g, H) => { g.userData.cut.value = 262 * logFade(.55 * um, .9 * um, H); }, open: g => { g.userData.cut.value = 0; } },
+    tick: (g, H, px, s) => { g.userData.cut.value = 262 * logFade(.55 * um, .9 * um, s); }, open: g => { g.userData.cut.value = 0; } },
   { id: 'membrane', unit: nm, build: buildMembrane, alpha: H => logFade(56 * nm, 37 * nm, H) * logFade(3.9 * nm, 5.0 * nm, H), sun: [-.40, .62, .68], shade: [9, 48], ao: 1, R: .07, dof: H => .008 },
   { id: 'molecule', unit: A, build: buildMolecule, alpha: H => logFade(7.2 * nm, 5.3 * nm, H), sun: [-.40, .62, .68], shade: [14, 40], ao: 1, R: .06, fade: H => 1 - logFade(10.5 * A, 5.6 * A, H),
-    tick: (g, H, px) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, H); g.userData.env.uShrink.value = g.userData.cloud.value; g.userData.dim.value = logFade(5.4 * nm, 3.7 * nm, H); g.userData.points.visible = g.userData.halo.visible = g.userData.cloud.value > .002; const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .62; const h = g.userData.halo.material.uniforms; h.uSize.value = px / 17; h.uGain.value = .012 / g.userData.dots; } },
+    tick: (g, H, px, s) => { g.userData.cloud.value = logFade(10.5 * A, 5.6 * A, s); g.userData.env.uShrink.value = g.userData.cloud.value; g.userData.dim.value = logFade(5.4 * nm, 3.7 * nm, H); g.userData.points.visible = g.userData.halo.visible = g.userData.cloud.value > .002; const u = g.userData.points.material.uniforms; u.uSize.value = Math.max(1.7, px / 330); u.uGain.value = .62; const h = g.userData.halo.material.uniforms; h.uSize.value = px / 17; h.uGain.value = .012 / g.userData.dots; } },
 ];
 // Camera framing by view size: shift right, shift up (fractions of the view), look-down angle and turn (radians).
 const VIEW = [
@@ -71,7 +71,7 @@ export class World {
   /** The forest as seen from the branch, drawn once. Out of focus, it is the backdrop for everything from the branch to the needle. */
   surroundings(l) {
     const r = this.renderer, W = 1024, h = 512, H = 1.5, g = l.group, e = g.userData.env, rt = new THREE.WebGLRenderTarget(W, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cam = new THREE.PerspectiveCamera(2 * Math.atan(BAKE_TY) * 180 / Math.PI, 2, 3, 900); cam.position.z = CAM * H;
-    const keep = [this.pivot.rotation.clone(), r.getRenderTarget(), G.uPx.value, G.uAsp.value]; this.pivot.rotation.set(0, 0, 0); this.sky(1.6); e.uHaze.value = 2.5; g.visible = true; g.scale.setScalar(1); e.uScale.value = 1; const near = e.uNear.value; e.uNear.value = new THREE.Vector2(6, 11); this.lens(h, 2);
+    const keep = [this.pivot.rotation.clone(), r.getRenderTarget(), G.uPx.value, G.uAsp.value]; this.pivot.rotation.set(0, 0, 0); this.sky(1.6); e.uHaze.value = 2.5; g.visible = true; g.scale.setScalar(1); e.uScale.value = 1; const near = e.uNear.value; e.uNear.value = new THREE.Vector2(17, 26); this.lens(h, 2);
     r.setRenderTarget(rt); this.post.bgU.kF.value = 0; r.render(this.post.bg, this.post.flat); r.render(this.scene, cam); g.visible = false; e.uNear.value = near; this.post.bgU.tF.value = rt.texture; this.pivot.rotation.copy(keep[0]); r.setRenderTarget(keep[1]); G.uPx.value = keep[2]; G.uAsp.value = keep[3];
   }
   sky(H) { const c = track(SKY, H); G.uBgA.value.set(c[0], c[1], c[2]); G.uBgB.value.set(c[3], c[4], c[5]); G.uGlow.value.set(c[6], c[7], c[8], c[9]); }
@@ -83,7 +83,7 @@ export class World {
     P.pass(P.bg, null); this.drawn = [];
     for (const l of this.levels) {
       const a = l.alpha(H); if (a < .004) continue; const g = this.ensure(l), e = g.userData.env, scale = l.unit / H; this.drawn.push([l.id, a]); const hole = l.id === 'cell' && H > 44.6 * um ? this.pore() : null; if (hole && (hole[2] < 2 || hole[3] < 2)) continue;
-      g.visible = true; g.scale.setScalar(scale); e.uScale.value = scale; e.uL.value.set(...l.sun).normalize().applyEuler(this.pivot.rotation); e.uUp.value.set(0, 1, 0).applyEuler(this.pivot.rotation); if (l.tick) l.tick(g, H, this.ph);
+      g.visible = true; g.scale.setScalar(scale); e.uScale.value = scale; e.uL.value.set(...l.sun).normalize().applyEuler(this.pivot.rotation); e.uUp.value.set(0, 1, 0).applyEuler(this.pivot.rotation); if (l.tick) l.tick(g, H, this.ph, s);
       r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); if (hole) { this.rt.scissor.set(...hole); this.rt.scissorTest = true; r.setRenderTarget(this.rt); } r.render(this.scene, this.camera); this.rt.scissorTest = false; g.visible = false;
       // effects on a level that is only faintly there cost a lot and show little, so they arrive with it
       const kf = logFade(.35, .8, a) * (l.fade ? l.fade(H) : 1), fx = this.fx, o = { R: l.R, ao: fx > 0 && l.ao ? l.ao * kf : 0, dof: fx > 1 && l.dof ? l.dof(H) * kf : 0, shafts: fx > 0 && l.shafts ? l.shafts(H) : 0 };

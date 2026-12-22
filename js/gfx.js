@@ -90,7 +90,7 @@ void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView),
  ${opts.transparent ? 'alpha*=nf;' : ''}
  if(alpha<uMinA) discard;
  if(uBake>.5){ gl_FragColor=uBake<1.5?vec4(col*ao,alpha):vec4(n*.5+.5,alpha); return; }
- ${plain ? 'gl_FragColor=vec4(col,alpha);' : `float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
+ ${plain ? 'gl_FragColor=vec4(col,alpha);' : `if(trans>0.){ float q_=dot(n,v); if(q_<.22) n=normalize(n+v*(.22-q_)); } float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
  vec3 out_=tone(lc+emis); float cl_=clear_(vPos,length(vView)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha);`} }`,
   });
 }
