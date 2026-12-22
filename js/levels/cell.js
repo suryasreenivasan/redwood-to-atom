@@ -43,13 +43,13 @@ export function buildChloroplast() {
   add(g, shell(1, `if(vPos.z>uCut) discard; if(front){${OUTSIDE}} else {col=vec3(.13,.27,.10); spec=.05; col*=.8+.3*fbm3(vPos*9.);} col=mix(col,vec3(.62,.80,.40),(1.-smoothstep(.0,.035,uCut-vPos.z))*step(uCut,1.8));`));
   add(g, shell(.972, 'if(vPos.z>uCut||front) discard; col=vec3(.17,.33,.12)*(.8+.3*fbm3(vPos*9.)); col=mix(col,vec3(.62,.80,.40),1.-smoothstep(.0,.03,uCut-vPos.z));'));
   const inside = (x, y, z, k) => (x / CHL.x) ** 2 + Math.pow(Math.abs((y + .05) / (CHL.y * (1 + .1 * x / CHL.x))), 2.27) + (z / CHL.z) ** 2 < k;
-  const grana = [{ x: 0, y: -.0045, z: -.25, r: .25, h: .217 }], starch = [{ p: V(-1.32, .22, -.2), s: V(.52, .2, .34) }, { p: V(1.36, -.38, -.35), s: V(.40, .15, .3) }];
+  const grana = [{ x: 0, y: -.0129, z: -.25, r: .25, h: .217 }], starch = [{ p: V(-1.32, .22, -.2), s: V(.52, .2, .34) }, { p: V(1.36, -.38, -.35), s: V(.40, .15, .3) }];
   for (let i = 0; i < 6000 && grana.length < 74; i++) { const c = { x: (r() * 2 - 1) * 2.5, y: (r() * 2 - 1) * .95, z: -.22 - Math.pow(r(), 1.4) * 1.3, r: .19 + r() * .1, h: .0157 * Math.floor(4 + 19 * r() * r()) };
     if (![1, -1].every(k => inside(c.x + k * c.r, c.y + k * c.h / 2, c.z, .84))) continue;
     if (grana.some(o => Math.hypot(o.x - c.x, (o.z - c.z) * .8) < (o.r + c.r) * 1.08 && Math.abs(o.y - c.y) < (o.h + c.h) / 2 + .05)) continue;
     if (starch.some(s => ((c.x - s.p.x) / (s.s.x + c.r)) ** 2 + ((c.y - s.p.y) / (s.s.y + c.h * .6)) ** 2 < 1)) continue; grana.push(c); }
   const prof = [[0, -.5], [.96, -.5], [1, -.46], [1, .46], [.96, .5], [0, .5]].map(p => new THREE.Vector2(...p)), cyl = new THREE.LatheGeometry(prof, 36);
-  add(g, instances(cyl, mat(e, { frag: `float y=vPos.y/.0157+.55; float px=fwidth(y); float s=smoothstep(.30,.42,abs(fract(y)-.5)); s=mix(s,.35,smoothstep(.35,.9,px));
+  add(g, instances(cyl, mat(e, { frag: `float y=vPos.y/.0157+.822; float px=fwidth(y); float s=smoothstep(.30,.42,abs(fract(y)-.5)); s=mix(s,.35,smoothstep(.35,.9,px));
     vec3 a=vec3(.22,.52,.10)*(.8+.35*vData.a),b=vec3(.05,.17,.03); col=abs(vObj.y)<.47?mix(a,b,s):a*1.12*(.86+.28*vn2(vPos.xz*70.)); spec=.2; wrap=.5; emis=col*.12;` }), grana.map(c => ({ m: trs(V(c.x, c.y, c.z), null, V(c.r, c.h, c.r)), d: [1, 1, 1, r()] }))));
   // stroma thylakoids: long, gently wavy sheets that run between the grana
   const sheets = []; for (let y = -.98; y <= .9; y += .062) { const yy = y + (r() - .5) * .02, w = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(yy + .05) / 1.12, 2.27)), .5); if (w > .25) sheets.push({ m: trs(V(0, yy, 0), null, V(w * .94, 1, w * .94)), d: [1, 1, 1, r()] }); }

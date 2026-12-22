@@ -1,7 +1,7 @@
 // Pure helpers: no DOM, no WebGL. The tests import this file directly.
 export const FOV = 35;                                   // vertical field of view, degrees
 export const CAM = 1 / (2 * Math.tan(FOV * Math.PI / 360)); // camera distance when the view is 1 unit high
-export const S_MAX = 190, S_MIN = 4.6e-10;               // metres across the short side of the screen
+export const S_MAX = 150, S_MIN = 4.6e-10;               // metres across the short side of the screen
 
 /** Height of the view, in metres at the focus plane, for a "short side" size s. */
 export const viewHeight = (s, aspect) => aspect >= 1 ? s : s / Math.max(aspect, 0.35) * 0.86;

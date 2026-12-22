@@ -1,0 +1,80 @@
+import { World } from './world.js';
+import { STOPS } from './stops.js';
+import { S_MAX, S_MIN, scaleBar, formatLength, magnification, formatMagnification, comparison, clamp, smooth } from './scale.js';
+
+const $ = id => document.getElementById(id), canvas = $('view'), params = new URLSearchParams(location.search);
+const still = matchMedia('(prefers-reduced-motion: reduce)'), small = Math.min(screen.width, screen.height) < 600;
+const T0 = Math.log(S_MAX), T1 = Math.log(S_MIN), depthOf = s => (T0 - Math.log(s)) / (T0 - T1), sizeOf = d => Math.exp(T0 + (T1 - T0) * d);
+const quality = +params.get('q') || (small ? .55 : 1);
+let world;
+try { world = new World(canvas, { quality }); } catch (e) { $('wait').textContent = 'This page needs WebGL, which this browser has turned off or does not support.'; throw e; }
+
+const view = { d: 0, target: 0, ox: 0, oy: 0, tx: 0, ty: 0 };   // d runs from 0 (forest) to 1 (atom), evenly in powers of ten
+let playing = null, dirty = true, ratioCap = quality < .5 ? 1 : small ? 1.6 : 1.5, shown = -1, frozen = params.has('still');
+const stopD = STOPS.map(s => clamp(depthOf(s.s)));
+
+function resize() { const w = innerWidth, h = innerHeight; world.resize(w, h, Math.min(devicePixelRatio || 1, ratioCap)); dirty = true; }
+const wake = () => { dirty = true; };
+function go(d, { instant = still.matches, keep } = {}) { view.target = clamp(d); if (instant) view.d = view.target; if (!keep) stop(); wake(); }
+function stop() { if (!playing) return; playing = null; label(); }
+function label() { $('play').firstChild.textContent = playing ? 'Pause' : view.d > .985 ? 'Play it again' : view.d > .02 ? 'Keep going' : 'Play the whole journey'; }
+function play() { if (playing) return stop(); if (view.d > .985) go(0, { instant: true }); playing = { hold: 1.4 }; view.target = view.d; label(); wake(); }
+
+// text, scale bar and slider
+STOPS.forEach((s, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-label', s.name); b.onclick = () => go(stopD[i]); li.append(b); $('stops').append(li); });
+function layoutStops() { // evenly in depth, but never closer than one line of text
+  const h = $('stops').clientHeight, gap = Math.min(23, h / STOPS.length), y = stopD.map(d => d * h); for (let i = 1; i < y.length; i++) y[i] = Math.max(y[i], y[i - 1] + gap); let over = y[y.length - 1] - h; for (let i = y.length - 1; i >= 0 && over > 0; i--) { y[i] = Math.min(y[i], h - (y.length - 1 - i) * gap); }
+  [...$('stops').children].forEach((li, i) => { li.style.top = y[i] + 'px'; }); }
+let swapTimer;
+function hud() {
+  const s = sizeOf(view.d), H = world.H, max = Math.min(190, innerWidth * .4), bar = scaleBar(H, world.h, max);
+  $('bar').firstElementChild.style.width = bar.px + 'px'; $('barLabel').textContent = formatLength(bar.metres);
+  $('like').textContent = comparison(bar.metres).replace(/^./, c => c.toUpperCase()); $('mag').textContent = formatMagnification(magnification(H, world.h));
+  if (document.activeElement !== $('zoom') || !dragging) $('zoom').value = Math.round(view.d * 1000); $('zoom').setAttribute('aria-valuetext', `${formatLength(s)} across`);
+  let best = 0; stopD.forEach((d, i) => { if (Math.abs(d - view.d) < Math.abs(stopD[best] - view.d)) best = i; });
+  if (best !== shown) { const first = shown < 0; shown = best; const put = () => { const q = STOPS[shown]; $('title').textContent = q.title; $('text').textContent = q.text; $('note').textContent = q.note; $('card').classList.remove('swap'); };
+    [...$('stops').querySelectorAll('button')].forEach((b, i) => i === best ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')); clearTimeout(swapTimer); if (first || still.matches || frozen) put(); else { $('card').classList.add('swap'); swapTimer = setTimeout(put, 260); } }
+}
+
+// input: wheel, drag, pinch, slider, keys
+let dragging = false; const fingers = new Map(); let pinch = 0;
+canvas.addEventListener('wheel', e => { e.preventDefault(); const px = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY; go(view.target - clamp(px, -240, 240) * (e.ctrlKey ? .0009 : .00011), { instant: false }); }, { passive: false });
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
+canvas.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY;
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], l = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) go(view.target + Math.log(l / pinch) / (T0 - T1) * 1.6, { instant: false }); pinch = l; }
+  else if (fingers.size === 1) { view.ty = clamp(view.ty + dx * .0022, -.6, .6); view.tx = clamp(view.tx + dy * .0018, -.3, .4); wake(); } });
+for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { fingers.delete(e.pointerId); pinch = 0; });
+canvas.addEventListener('dblclick', () => { view.tx = view.ty = 0; wake(); });
+$('zoom').addEventListener('input', e => { dragging = true; go(e.target.value / 1000); }); $('zoom').addEventListener('change', () => { dragging = false; });
+const step = k => { const at = view.target, eps = .004; go(k > 0 ? stopD.find(d => d > at + eps) ?? 1 : [...stopD].reverse().find(d => d < at - eps) ?? 0); };
+addEventListener('keydown', e => { if (e.altKey || e.ctrlKey || e.metaKey) return; const onButton = e.target.closest?.('button'); const k = e.key; let used = true;
+  if (k === 'ArrowDown' || k === '+' || k === '=') go(view.target + .012); else if (k === 'ArrowUp' || k === '-' || k === '_') go(view.target - .012);
+  else if (k === 'ArrowRight' || k === 'PageDown') step(1); else if (k === 'ArrowLeft' || k === 'PageUp') step(-1); else if (k === 'Home') go(0); else if (k === 'End') go(1);
+  else if (k === ' ' && !onButton) play(); else if (k === 'Escape') { stop(); view.tx = view.ty = 0; wake(); } else used = false; if (used) e.preventDefault(); });
+$('play').onclick = play; $('in').onclick = () => step(1); $('out').onclick = () => step(-1);
+addEventListener('resize', () => { resize(); layoutStops(); }); still.addEventListener('change', wake);
+
+// one frame: ease towards the target, or follow the journey
+let last = 0, slow = 0, n = 0, clock = 0;
+function advance(dt) {
+  if (playing) {
+    if (playing.hold > 0) playing.hold -= dt;
+    else if (still.matches) { const next = stopD.find(d => d > view.d + .004); if (next === undefined) stop(); else { view.d = view.target = next; playing.hold = 6; } }
+    else { let near = 1; for (const d of stopD) near = Math.min(near, Math.abs(d - view.d)); view.d = clamp(view.d + dt * .0165 * (.34 + .9 * smooth(0, .026, near))); view.target = view.d; if (view.d >= 1) stop(); }
+  } else { const k = 1 - Math.exp(-dt * 5.5); view.d += (view.target - view.d) * k; if (Math.abs(view.target - view.d) < 1e-5) view.d = view.target; }
+  const k = 1 - Math.exp(-dt * 9); view.ox += (view.tx - view.ox) * k; view.oy += (view.ty - view.oy) * k;
+}
+function draw() { world.orbit.x = view.ox; world.orbit.y = view.oy; world.render(sizeOf(view.d), still.matches || frozen ? 0 : clock); hud(); }
+function frame(t) {
+  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.05, raw); last = t; if (frozen) return;
+  const before = view.d, ox = view.ox, oy = view.oy; advance(dt); clock += dt;
+  const moving = view.d !== before || Math.abs(view.ox - ox) + Math.abs(view.oy - oy) > 1e-5, sway = !still.matches && sizeOf(view.d) > 6;
+  if (!(moving || dirty || playing || sway)) { n = slow = 0; return; } dirty = false; draw(); if (playing) label();
+  // too slow for a while: draw fewer pixels
+  if (raw < .25) { n++; slow += raw; } if (n >= 45) { const avg = slow / n; if (avg > 1 / 32 && ratioCap > .6 && !document.hidden) { ratioCap = Math.max(.6, Math.min(ratioCap, devicePixelRatio || 1) * .8); resize(); } n = slow = 0; }
+}
+resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); label(); $('wait').classList.add('gone');
+// build the deeper levels in the background, nearest first
+(async () => { for (const l of world.levels) { if (l.group) continue; await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 900 })); const g = world.ensure(l); g.visible = true; world.renderer.setRenderTarget(world.rt); world.renderer.compile(world.scene, world.camera); world.renderer.setRenderTarget(null); g.visible = false; } document.body.dataset.ready = '1'; })();
+requestAnimationFrame(frame);
+window.journey = { world, view, stopD, STOPS, sizeOf, depthOf, go, advance, draw, hud, freeze: v => { frozen = v; } };
