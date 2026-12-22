@@ -2,7 +2,9 @@
 
 One continuous zoom, from a coast redwood forest to a single magnesium atom inside one of its needles. No cuts, and a scale bar that is right all the way down.
 
-![Zooming from the forest to the atom](docs/zoom.gif)
+[![Trailer: zooming from the forest to the atom](docs/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-redwood-to-atom)
+
+[▶ Watch the trailer with sound](https://suryasreenivasan.github.io/#trailer-redwood-to-atom)
 
 Forest → tree → branch → shoot → needle → stomata → through a pore → cell → chloroplast → granum → membrane → chlorophyll → magnesium. The view shrinks from 150 m to 0.46 nm, a factor of about 300 billion.
 
