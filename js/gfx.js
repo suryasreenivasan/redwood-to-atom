@@ -31,7 +31,7 @@ float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(texture(t,q+vec
 /** Sunlight reaching P (local units). Two baked maps: a sharp one around the target, a wide one for the rest. */
 float sunAt(vec3 P,vec3 nl){ if(uShOn<.5) return 1.; vec3 a=(uShA*vec4(P+nl*uShT.x*1.6,1.)).xyz; vec3 e=abs(a-.5); float k=smoothstep(.40,.48,max(e.x,max(e.y,e.z))); float s=0.;
  if(k<1.) s+=(1.-k)*tapsh(tShA,a,1.5/1024.);
- if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:tapsh(tShB,b,1.8/SHB)); } return s; }
+ if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:mix(tapsh(tShB,b,1.8/SHB),1.,smoothstep(.40,.5,o))); } return s; }
 `;
 const SHADE = /* glsl */`
  vec3 alb=lin(col); float nl=dot(n,uL),nv=max(dot(n,v),1e-3),up=dot(n,uUp)*.5+.5; vec3 sun=uSun*sh; vec3 amb=mix(uGround,uSky,up*up*(3.-2.*up))*(.78+.44*dot(n,vec3(.64,.26,.72))); /* a little brighter from the open side behind the viewer */
@@ -58,7 +58,7 @@ const DEF = { SHB: '2048.' };
 const SOLID = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor };
 const CLEAR = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
 /** Lit surface material. `vert` may change p (local position) and nn (normal). `frag` fills in col, n, and any of
- *  spec (1 = ordinary), rough, wrap, trans + tint (light passing through), ao, alpha, emis (linear light). */
+ *  spec (1 = ordinary), rough, wrap, at_ (the point whose shadow counts), trans + tint (light passing through), ao, alpha, emis (linear light). */
 export function mat(env, { vert = '', frag = '', head = '', vhead = '', uniforms = {}, wrap = 0, ...opts } = {}) {
   return new THREE.ShaderMaterial({
     uniforms: { ...env, ...uniforms }, side: THREE.DoubleSide, defines: DEF, ...(opts.transparent ? CLEAR : SOLID), ...opts,
@@ -80,7 +80,7 @@ void main(){ vec3 p=position,nn=normal; vUv=uv; vObj=position; vData=vec4(1.);
     fragmentShader: `${NOISE}${LIGHT} uniform mat4 modelViewMatrix; varying vec3 vPos,vView,vN,vObj; varying vec2 vUv; varying vec4 vData; ${HAZE.get(env)}
 vec3 toLocal(vec3 d){ return normalize(d*mat3(modelViewMatrix)); } vec3 toView(vec3 d){ return normalize(mat3(modelViewMatrix)*d); }
 ${BUMP} ${head}
-void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView); float spec=1.,rough=.6,trans=0.,alpha=1.,ao=1.,wrap=${wrap.toFixed(2)},lit_=1.;
+void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView),at_=vPos; float spec=1.,rough=.6,trans=0.,alpha=1.,ao=1.,wrap=${wrap.toFixed(2)},lit_=1.;
  bool front=gl_FrontFacing; vec3 n=normalize(vN)*(front?1.:-1.);
  float nf=smoothstep(uNear.x,uNear.y,-vView.z);
  ${opts.transparent ? '' : 'if(nf<ign(gl_FragCoord.xy)) discard;'}
@@ -88,7 +88,7 @@ void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView);
  ${opts.transparent ? 'alpha*=nf;' : ''}
  if(alpha<uMinA) discard;
  if(uBake>.5){ gl_FragColor=uBake<1.5?vec4(col*ao,alpha):vec4(n*.5+.5,alpha); return; }
- float sh=lit_*sunAt(vPos,toLocal(n)); ${SHADE}
+ float sh=lit_*sunAt(at_,toLocal(n)); ${SHADE}
  gl_FragColor=vec4(mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),tone(lc+emis),clear_(vPos,length(vView)/uScale)),alpha); }`,
   });
 }
