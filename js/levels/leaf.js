@@ -1,8 +1,9 @@
 // The underside of the hero needle. Unit: micrometre. The surface lies DEPTH above the target, which is inside the leaf.
 import { THREE, V, env, mat, tube, add, BUMP } from '../gfx.js';
+import { SKIN } from '../scale.js';
 import { NEEDLE, needlePoint, HERO_ANGLE, FOLIAGE_ENV } from './foliage.js';
 
-export const DEPTH = 58, PORE = { a: 13, b: 4.6 };          // pore half-length and half-width
+export const DEPTH = SKIN * 1e6, PORE = { a: 13, b: 4.6 };          // pore half-length and half-width
 const WAX = /* glsl */`
 uniform mat4 modelViewMatrix;
 float wax(vec2 q);
@@ -32,13 +33,13 @@ export function buildLeaf() {
  float edge=min(min(f.x,len-f.x),min(f.y,15.-f.y)); float dome=smoothstep(0.,5.5,edge);
  float ring=on*exp(-pow((el-1.22)/.2,2.));                     // subsidiary cells form a raised collar
  dome=mix(dome,1.,on*(1.-smoothstep(1.35,1.6,el)));
- float slit=1.-smoothstep(.75,1.15,length(d/vec2(12.,3.2)));
+ float slit=1.-smoothstep(.75,1.1,length(d/vec2(12.5,4.3)));
  float w=wax(q*.55);
- float h=dome*3.2+ring*5.5-st*9.*(1.-smoothstep(.2,1.05,el)*.4);
+ float h=dome*3.2+ring*5.5-st*(12.-7.*exp(-pow((length(d/vec2(17.,10.5))-.86)/.34,2.)));
  vec3 waxc=vec3(.70,.79,.76); float cover=band*mix(.9,.6+.55*w,dc);
  col=mix(green*mix(1.,.55+.55*dome,dc),waxc,clamp(cover,0.,.92));
  col=mix(col,vec3(.70,.78,.74),ring*.55*ds); col*=mix(1.,.72+.28*dome,dc*.7); col*=mix(1.,.80+.40*vn2(q*1.7)*vn2(q*.6+3.)*1.6,band*(1.-smoothstep(.1,.6,px)));
- vec3 pit=mix(vec3(.24,.35,.20),vec3(.02,.05,.02),slit); col=mix(col,pit,st*mix(.12,.92,1.-smoothstep(1.2,5.5,px))*(1.-smoothstep(.8,1.1,el)));
+ float gc=exp(-pow((length(d/vec2(17.,10.5))-.86)/.30,2.)); vec3 pit=mix(mix(vec3(.10,.17,.08),vec3(.36,.50,.24),gc),vec3(.03,.07,.03),slit); col=mix(col,pit,st*mix(.12,.92,1.-smoothstep(1.2,5.5,px))*(1.-smoothstep(.8,1.1,el)));
  col*=1.-.16*exp(-pow((av-.17)/.05,2.)); n=bump(n,h*dc); n=waxBump(n,q,.55,1.35*band*(1.-st)*(1.-smoothstep(.15,.7,px))); spec=.10+.1*dc*(1.-band);
  emis=green*.16*max(0.,dot(-n,L)); ` })));
   // hero stoma: raised collar, sloping wall, two sunken guard cells and an open pore between them

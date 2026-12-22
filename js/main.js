@@ -1,6 +1,6 @@
 import { World } from './world.js';
 import { STOPS } from './stops.js';
-import { S_MAX, S_MIN, scaleBar, formatLength, magnification, formatMagnification, comparison, clamp, smooth } from './scale.js';
+import { S_MAX, S_MIN, subjectHeight, scaleBar, formatLength, magnification, formatMagnification, comparison, clamp, smooth } from './scale.js';
 
 const $ = id => document.getElementById(id), canvas = $('view'), params = new URLSearchParams(location.search);
 const still = matchMedia('(prefers-reduced-motion: reduce)'), small = Math.min(screen.width, screen.height) < 600;
@@ -10,7 +10,7 @@ let world;
 try { world = new World(canvas, { quality }); } catch (e) { $('wait').textContent = 'This page needs WebGL, which this browser has turned off or does not support.'; throw e; }
 
 const view = { d: 0, target: 0, ox: 0, oy: 0, tx: 0, ty: 0 };   // d runs from 0 (forest) to 1 (atom), evenly in powers of ten
-let playing = null, dirty = true, ratioCap = quality < .5 ? 1 : small ? 1.6 : 1.5, shown = -1, frozen = params.has('still');
+let playing = null, dirty = true, ratioCap = quality < .5 ? 1 : small ? 1.6 : 1.25, shown = -1, frozen = params.has('still');
 const stopD = STOPS.map(s => clamp(depthOf(s.s)));
 
 function resize() { const w = innerWidth, h = innerHeight; world.resize(w, h, Math.min(devicePixelRatio || 1, ratioCap)); dirty = true; }
@@ -27,7 +27,7 @@ function layoutStops() { // evenly in depth, but never closer than one line of t
   [...$('stops').children].forEach((li, i) => { li.style.top = y[i] + 'px'; }); }
 let swapTimer;
 function hud() {
-  const s = sizeOf(view.d), H = world.H, max = Math.min(190, innerWidth * .4), bar = scaleBar(H, world.h, max);
+  const s = sizeOf(view.d), H = subjectHeight(world.H), max = Math.min(190, innerWidth * .4), bar = scaleBar(H, world.h, max);
   $('bar').firstElementChild.style.width = bar.px + 'px'; $('barLabel').textContent = formatLength(bar.metres);
   $('like').textContent = comparison(bar.metres).replace(/^./, c => c.toUpperCase()); $('mag').textContent = formatMagnification(magnification(H, world.h));
   if (document.activeElement !== $('zoom') || !dragging) $('zoom').value = Math.round(view.d * 1000); $('zoom').setAttribute('aria-valuetext', `${formatLength(s)} across`);
@@ -66,12 +66,12 @@ function advance(dt) {
 }
 function draw() { world.orbit.x = view.ox; world.orbit.y = view.oy; world.render(sizeOf(view.d), still.matches || frozen ? 0 : clock); hud(); }
 function frame(t) {
-  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.05, raw); last = t; if (frozen) return;
+  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.12, raw); last = t; if (frozen) return;
   const before = view.d, ox = view.ox, oy = view.oy; advance(dt); clock += dt;
   const moving = view.d !== before || Math.abs(view.ox - ox) + Math.abs(view.oy - oy) > 1e-5, sway = !still.matches && sizeOf(view.d) > 6;
   if (!(moving || dirty || playing || sway)) { n = slow = 0; return; } dirty = false; draw(); if (playing) label();
   // too slow for a while: draw fewer pixels
-  if (raw < .25) { n++; slow += raw; } if (n >= 45) { const avg = slow / n; if (avg > 1 / 32 && ratioCap > .6 && !document.hidden) { ratioCap = Math.max(.6, Math.min(ratioCap, devicePixelRatio || 1) * .8); resize(); } n = slow = 0; }
+  if (raw < .25) { n++; slow += raw; } if (n >= 24) { const avg = slow / n; if (avg > 1 / 32 && ratioCap > .55 && !document.hidden) { ratioCap = Math.max(.55, Math.min(ratioCap, devicePixelRatio || 1) * .8); resize(); } n = slow = 0; }
 }
 resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); label(); $('wait').classList.add('gone');
 // build the deeper levels in the background, nearest first

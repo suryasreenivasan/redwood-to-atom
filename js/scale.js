@@ -4,7 +4,12 @@ export const CAM = 1 / (2 * Math.tan(FOV * Math.PI / 360)); // camera distance w
 export const S_MAX = 150, S_MIN = 4.6e-10;               // metres across the short side of the screen
 
 /** Height of the view, in metres at the focus plane, for a "short side" size s. */
-export const viewHeight = (s, aspect) => aspect >= 1 ? s : s / Math.max(aspect, 0.35) * 0.86;
+export const viewHeight = (s, aspect) => aspect >= 1 ? s : s * Math.min(1.35, 1 / aspect);
+
+/** The needle's skin lies this far in front of the target (metres), so it is nearer the camera than the target is. */
+export const SKIN = 84e-6;
+/** View height at the surface you are looking at: the skin until you reach the pore, then the things behind it. */
+export const subjectHeight = H => H - SKIN / CAM * logFade(46e-6, 160e-6, H);
 
 /** The scale bar: the longest 1-2-5 length that fits in maxPx. */
 export function scaleBar(H, viewPx, maxPx) {

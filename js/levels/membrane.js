@@ -1,5 +1,5 @@
 // A granum and one of its membranes (unit: nanometre), then chlorophyll and its atoms (unit: angstrom).
-import { THREE, V, env, mat, instances, spheres, trs, euler, rod, add, NOISE } from '../gfx.js';
+import { THREE, V, env, mat, instances, spheres, trs, euler, rod, add } from '../gfx.js';
 import { rng } from '../scale.js';
 import { buildChlorophyll } from '../chlorophyll.js';
 
@@ -57,17 +57,21 @@ function helices(k) { const { mono, centre } = trimer(), out = []; mono.forEach(
 export function buildMembrane(quality) {             // unit: nm
   const g = new THREE.Group(), e = env(light); g.userData.env = e; e.uFog.value.set(.055, .12, .10, .008); const r = rng(44), T = trimer();
   const centres = []; for (let k = -3; k <= 3; k++) centres.push([D.y0 + k * D.repeat, 1], [D.y0 + k * D.repeat + D.gap + D.membrane, -1]);
-  const heads = [], tails = [], prot = [], psii = [], oec = [];
-  for (const [y, s] of centres) { const hero = y === D.y0, blobs = [];           // s: +1 when the stroma is above this membrane
+  const heads = [], tails = [], prot = [[], []], psii = [[], []], oec = [];
+  for (const [y, s] of centres) { if (Math.abs(y) > 34) continue; const hero = y === D.y0, blobs = [];           // s: +1 when the stroma is above this membrane
     for (let i = 0; i < 15; i++) for (let j = 0; j < 5; j++) { const x = (i - 7 + (j % 2) * .5) * 8.7 + (r() - .5) * 1.2, z = -2.4 - j * 7.4 + (r() - .5) * 1.4; if (hero && Math.hypot(x - T.centre.x, z - T.centre.z) < 7.4) continue; const core = r() < .34; blobs.push([x, z, core ? 4.3 : 3.5]);
-      const v = .85 + .3 * r(), sc = core ? V(4.3, 2.9, 3.1) : V(3.55, 2.35, 3.55); (core ? psii : prot).push({ m: trs(V(x, y - (core ? s * .3 : 0), z), euler(0, r() * 6, 0), sc), d: [v, v, v, r()] }); if (core) for (const w of [-1.5, 1.5]) oec.push({ m: trs(V(x + w, y - s * 3.1, z), euler(r() * 3, r() * 3, 0), V(1.35, 1.05, 1.3)), d: [v, v, v, r()] }); }
+      const v = .85 + .3 * r(), sc = core ? V(4.3, 2.9, 3.1) : V(3.55, 2.35, 3.55); (core ? psii : prot)[j < 2 ? 0 : 1].push({ m: trs(V(x, y - (core ? s * .3 : 0), z), euler(0, r() * 6, 0), sc), d: [v, v, v, r()] }); if (core) for (const w of [-1.5, 1.5]) oec.push({ m: trs(V(x + w, y - s * 3.1, z), euler(r() * 3, r() * 3, 0), V(1.35, 1.05, 1.3)), d: [v, v, v, r()] }); }
     if (hero) blobs.push([T.centre.x, T.centre.z, 3.7]);
-    const near = Math.abs(y) < 14, step = near ? .84 : 1.3; if (Math.abs(y) > 40) continue;
-    for (let x = -56; x < 56; x += step) for (let z = near ? (hero ? .6 : 1.2) : 0; z > (near ? -15 : -7) * (quality < 1 ? .6 : 1); z -= step) { const px = x + (r() - .5) * .35, pz = z + (r() - .5) * .35; if (blobs.some(b => Math.hypot(px - b[0], pz - b[1]) < b[2])) continue; if (hero && Math.hypot(px, pz) < 2.7 && pz > -1) continue;
+    const near = Math.abs(y) < 14, step = near ? .84 : 1.3;
+    for (let x = -56; x < 56; x += step) for (let z = near ? (hero ? .6 : 1.2) : 0; z > (near ? -11 : -5) * (quality < 1 ? .6 : 1); z -= step) { const px = x + (r() - .5) * .35, pz = z + (r() - .5) * .35; if (blobs.some(b => Math.hypot(px - b[0], pz - b[1]) < b[2])) continue; if (hero && Math.hypot(px, pz) < 2.7 && pz > -1) continue;
       for (const l of [1, -1]) { const hy = y + l * (D.membrane / 2 - .24) + (r() - .5) * .16, v = .85 + .3 * r(); heads.push({ p: [px, hy, pz], r: near ? .36 : .5, c: [.86 * v, .60 * v, .33 * v] }); if (near) for (const w of [-.14, .16]) { const a = V(px + w, hy - l * .3, pz + w * .5), b = V(px + w * 2 + (r() - .5) * .35, y + l * .12, pz + (r() - .5) * .4); tails.push({ m: rod(a, b, .075), d: [.80, .76, .56, 0] }); } } } }
-  add(g, spheres(e, heads, { spec: .25 }), instances(new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), mat(e, { frag: 'spec=.1;' }), tails));
-  const lump = new THREE.IcosahedronGeometry(1, 20), bumpy = { vert: 'float k=fbm3(p*3.1+aData.w*40.),k2=vn3(p*8.+aData.w*9.); p*=.78+.36*k+.12*k2; vObj=vec3(k,k2,0.);', wrap: .5 };
-  add(g, instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.16,.38,.16),vec3(.46,.78,.32),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), prot), instances(lump, mat(e, { ...bumpy, frag: 'col=mix(vec3(.10,.32,.34),vec3(.34,.74,.68),smoothstep(.2,.8,vObj.x*.7+vObj.y*.3))*vData.rgb; spec=.15; { vec3 fn=normalize(cross(dFdx(vView),dFdy(vView))); n=normalize(n+fn*.9*sign(dot(fn,v))); }' }), psii), instances(new THREE.IcosahedronGeometry(1, 8), mat(e, { ...bumpy, frag: 'col=mix(vec3(.16,.30,.40),vec3(.45,.70,.72),vObj.x)*vData.rgb;' }), oec));
+  add(g, spheres(e, heads, { spec: .25 }), instances(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true), mat(e, { frag: 'spec=.1;' }), tails));
+  const lump = new THREE.IcosahedronGeometry(1, quality < 1 ? 7 : 12), rough = new THREE.IcosahedronGeometry(1, 4), bumpy = { vhead: 'float lumps(vec3 q,float s){ return .78+.36*fbm3(q*3.1+s*40.)+.12*vn3(q*8.+s*9.); }', wrap: .5,
+    vert: 'float k0=lumps(p,aData.w); vec3 gr=vec3(lumps(p+vec3(.06,0.,0.),aData.w),lumps(p+vec3(0.,.06,0.),aData.w),lumps(p+vec3(0.,0.,.06),aData.w))-k0; gr/=.06; nn=normalize(p*k0-(gr-p*dot(gr,p))*.9); vObj=vec3((k0-.78)/.48); p*=k0;' };
+  const skin = (a, b) => mat(e, { ...bumpy, frag: `col=mix(${a},${b},smoothstep(.22,.78,vObj.x))*vData.rgb; spec=.12; ao=.5+.7*vObj.x;` });
+  const green = skin('vec3(.13,.34,.14)', 'vec3(.48,.80,.34)'), teal = skin('vec3(.08,.28,.30)', 'vec3(.36,.76,.70)');
+  [lump, rough].forEach((geo, i) => add(g, instances(geo, green, prot[i]), instances(geo, teal, psii[i])));
+  add(g, instances(rough, skin('vec3(.16,.30,.40)', 'vec3(.45,.70,.72)'), oec));
   // the hero light-harvesting trimer: helices, pigments and a ghost of its outer surface
   const ribbon = mat(e, { frag: 'col=mix(vec3(.55,.74,.62),vec3(.78,.86,.70),n.y*.5+.5); spec=.35;' }); helices(1).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
   const mol = chlorophyll(), balls = [], q = V(); for (const c of T.chl) mol.atoms.forEach(a => { if (a.el === 'H') return; q.fromArray(a.p).multiplyScalar(.1).applyQuaternion(c.q).add(c.p); const cc = c.hero ? [.50, .92, .22] : [.16, .56, .14]; balls.push({ p: q.toArray(), r: a.el === 'Mg' ? .13 : .085, c: a.el === 'Mg' ? [.95, 1, .55] : cc }); });

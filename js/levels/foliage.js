@@ -24,7 +24,7 @@ function needleGeo(L, W, arch, nu, nv, out, matrix) {
 /** Axis of the hero needle on screen, degrees from horizontal. The leaf-surface level is turned by the same angle. */
 export const HERO_ANGLE = 24;
 const STEM = -34;                                   // direction of the shoot's stem, degrees
-export function shootGeometry(nu, nv, seed = 3) {
+export function shootGeometry(nu, nv, seed = 3, every = 1) { // every = 2 keeps half the needles, for distant shoots
   const out = { pos: [], uv: [], idx: [] }, r = rng(seed), len = 118, step = 2.35, n = Math.floor(len / step), h = needlePoint(NEEDLE.L, NEEDLE.W, NEEDLE.u0, NEEDLE.v0);
   const heroI = 21, m = new THREE.Matrix4();
   const stem = t => { const s = (t - .45) * len; return V(s, -.0011 * s * s, -.0007 * s * s - .3); };
@@ -34,7 +34,7 @@ export function shootGeometry(nu, nv, seed = 3) {
     const env_ = Math.pow(Math.sin(Math.PI * clamp(.13 + t * .8)), .55), L = hero ? NEEDLE.L : NEEDLE.L * env_ * (.93 + .14 * r());
     const a = hero ? HERO_ANGLE - STEM : side * (58 - 22 * Math.pow(t, 3) + (r() - .5) * 9), q = euler(hero ? 0 : (r() - .5) * .75, hero ? 0 : (r() - .5) * .3, a * Math.PI / 180, 'ZYX');
     const b = stem(t); m.compose(b, q, V(1, 1, 1));
-    if (hero) off = V(...h).applyMatrix4(m);
+    if (hero) off = V(...h).applyMatrix4(m); else if (i % every) continue;
     put.push([L, hero ? NEEDLE.W : NEEDLE.W * (.86 + .2 * r()), hero ? 0 : .06 + .1 * r(), m.clone()]);
   }
   put.forEach(([L, W, arch, mm]) => needleGeo(L, W, arch, nu, nv, out, mm));
@@ -81,7 +81,7 @@ export const barkFrag = `
  col*=.7+.55*f3; ao=.35+.65*ridge; spec=.02; `;
 export function buildBranch() {                      // unit: m
   const g = new THREE.Group(), e = env(FOLIAGE_ENV); g.userData.env = e; e.uFog.value.set(.44, .53, .50, .028);
-  const { geo, stem } = shootGeometry(5, 4), r = rng(21), shoots = [{ m: trs(V(), null, 1e-3), d: [1, 1, 1, .37] }], twigs = [], woody = new THREE.CylinderGeometry(.75, 1, 1, 7);
+  const { geo, stem } = shootGeometry(4, 2), far = shootGeometry(2, 2, 3, 2).geo, r = rng(21), shoots = [{ m: trs(V(), null, 1e-3), d: [1, 1, 1, .37] }], twigs = [], woody = new THREE.CylinderGeometry(.75, 1, 1, 7);
   const limb = [V(TRUNK.x, .1, TRUNK.z), V(-3, .55, -3.2), V(-1.7, .5, -1.6), V(-.75, .3, -.5), V(-.12, .1, -.055), V(.35, -.35, .02), V(.8, -.95, 0)];
   const main = new THREE.CatmullRomCurve3(limb), hero = stem[0].clone().multiplyScalar(1e-3);
   const branchlet = (start, dir, len, n, tilt) => { // a flat, drooping spray: one twig with shoots in two ranks
@@ -103,9 +103,11 @@ export function buildBranch() {                      // unit: m
     const end = start.clone().addScaledVector(d, L); if (Math.hypot(end.x, end.y) < .2 && end.z > 0) d.z -= .9, d.normalize(); // keep the view of the hero shoot clear
     if (r() < .14) continue; branchlet(start, d.add(V(0, 0, (r() - .5) * .5)).normalize(), L * (.55 + .6 * r()), 9 + Math.floor(L * 14), 1.0); }
   branchlet(V(-.55, .24, -.33), hero.clone().sub(V(-.55, .24, -.33)).normalize(), hero.distanceTo(V(-.55, .24, -.33)) * .985, 9, .3);
+  const nearCount = shoots.length;
   // drooping branches behind, filling the crown
-  for (let i = 0; i < 30; i++) { const p = V((r() - .4) * 7, (r() - .4) * 6, -2.4 - r() * 4); for (let k = 0; k < 4; k++) branchlet(p.clone().add(V(r() * .5, r() * .3, 0)), V(r() - .3, -.35 - .4 * r(), r() - .5).normalize(), .5 + r() * .5, 13, 1.1); }
-  add(g, instances(geo, mat(e, { head: 'uniform float uDetail;', uniforms: { uDetail: { value: 0 } }, frag: NEEDLE_FRAG + 'col*=mix(1.,.62,smoothstep(-.4,-3.5,vPos.z));' }), shoots));
+  for (let i = 0; i < 30; i++) { const p = V((r() - .4) * 7, (r() - .4) * 6, -2.4 - r() * 4); for (let k = 0; k < 3; k++) branchlet(p.clone().add(V(r() * .5, r() * .3, 0)), V(r() - .3, -.35 - .4 * r(), r() - .5).normalize(), .5 + r() * .5, 13, 1.1); }
+  const leafy = mat(e, { head: 'uniform float uDetail;', uniforms: { uDetail: { value: 0 } }, frag: NEEDLE_FRAG + 'col*=mix(1.,.62,smoothstep(-.4,-3.5,vPos.z));' });
+  add(g, instances(geo, leafy, shoots.slice(0, nearCount)), instances(far, leafy, shoots.slice(nearCount)));
   const twigMat = mat(e, { frag: 'float k=vn3(vPos*400.); col=mix(vec3(.33,.27,.15),vec3(.36,.22,.13),k); ' });
   add(g, instances(woody, twigMat, twigs), new THREE.Mesh(tube(limb, t => .075 * (1 - t) ** 1.2 + .004, 90, 10), mat(e, { head: BUMP, frag: 'float k=fbm3(vPos*vec3(26.,60.,26.)); col=mix(vec3(.2,.14,.1),vec3(.45,.32,.24),k); n=bump(n,k*.012);' })));
   const trunk = new THREE.CylinderGeometry(TRUNK.r * .96, TRUNK.r * 1.04, 16, 72, 40, true); trunk.translate(TRUNK.x, 0, TRUNK.z);

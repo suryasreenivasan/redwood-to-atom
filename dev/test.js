@@ -1,7 +1,7 @@
 // Open http://127.0.0.1:8851/dev/test.html (python dev/serve.py). Takes a few seconds.
 import { World, LEVELS } from '../js/world.js';
 import { STOPS } from '../js/stops.js';
-import { S_MAX, S_MIN, scaleBar, formatLength, viewHeight, comparison } from '../js/scale.js';
+import { S_MAX, S_MIN, SKIN, subjectHeight, scaleBar, formatLength, viewHeight, comparison } from '../js/scale.js';
 import { buildChlorophyll } from '../js/chlorophyll.js';
 import { NEEDLE } from '../js/levels/foliage.js';
 import { GRANA } from '../js/levels/membrane.js';
@@ -12,8 +12,9 @@ const pixels = s => { W.render(s, 0); const x = W.renderer.getContext(), b = new
 const diff = (a, b) => { let t = 0; for (let i = 0; i < a.length; i += 4) t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return t / (a.length * .75); };
 
 // 1. The scale bar against objects of known size, measured on screen through the real camera.
-const known = [['hero tree, 104 m tall', 104, 150], ['needle, 19 mm long', NEEDLE.L * 1e-3, .03], ['needle, 2.1 mm wide', NEEDLE.W * 1e-3, .017], ['row spacing of stomata, 58 µm', 58e-6, 1.2e-3], ['pore, 26 µm long', 26e-6, 92e-6], ['chloroplast, 5.4 µm', 2 * CHL.x * 1e-6, 9e-6], ['granum, 500 nm wide', 2 * GRANA.R * 1e-9, 620e-9], ['membrane repeat, 15.7 nm', GRANA.repeat * 1e-9, 27e-9], ['Mg to N, 0.206 nm', 2.06e-10, 4.6e-10]];
-for (const [name, size, s] of known) for (const [aw, ah] of [[1280, 720], [375, 812]]) { W.resize(aw, ah, .25); W.render(s, 0); const keep = W.pivot.rotation.clone(); W.pivot.rotation.set(0, 0, 0); const a = W.project([0, 0, 0]), b = W.project([size, 0, 0]), c = W.project([0, size, 0]); W.pivot.rotation.copy(keep); const bar = scaleBar(W.H, ah, 160), want = size / bar.metres * bar.px; const e = Math.max(Math.abs(b[0] - a[0] - want), Math.abs(a[1] - c[1] - want)) / want; check(`scale bar agrees with ${name} at ${aw}x${ah}`, e < 1e-3, `off by ${(e * 100).toFixed(4)}%`); }
+const known = [ // name, size, view, distance in front of the target
+  ['hero tree, 104 m tall', 104, 150], ['needle, 19 mm long', NEEDLE.L * 1e-3, .03, SKIN], ['needle, 2.1 mm wide', NEEDLE.W * 1e-3, .017, SKIN], ['row spacing of stomata, 58 µm', 58e-6, 1.2e-3, SKIN], ['pore, 26 µm long', 26e-6, 165e-6, SKIN], ['chloroplast, 5.4 µm', 2 * CHL.x * 1e-6, 9e-6], ['granum, 500 nm wide', 2 * GRANA.R * 1e-9, 620e-9], ['membrane repeat, 15.7 nm', GRANA.repeat * 1e-9, 27e-9], ['Mg to N, 0.206 nm', 2.06e-10, 4.6e-10]];
+for (const [name, size, s, z = 0] of known) for (const [aw, ah] of [[1280, 720], [375, 812]]) { W.resize(aw, ah, .25); W.render(s, 0); const keep = W.pivot.rotation.clone(); W.pivot.rotation.set(0, 0, 0); const a = W.project([0, 0, z]), b = W.project([size, 0, z]), c = W.project([0, size, z]); W.pivot.rotation.copy(keep); const bar = scaleBar(subjectHeight(W.H), ah, 160), want = size / bar.metres * bar.px; const e = Math.max(Math.abs(b[0] - a[0] - want), Math.abs(a[1] - c[1] - want)) / want; check(`scale bar agrees with ${name} at ${aw}x${ah}`, e < 1e-3, `off by ${(e * 100).toFixed(4)}%`); }
 W.resize(w, h, 1);
 // 2. Models have the sizes they claim (in metres, from the geometry actually drawn).
 const size = (id, k = 0) => { const l = W.levels.find(l => l.id === id), g = W.ensure(l); return [l, g]; };
@@ -22,6 +23,7 @@ const size = (id, k = 0) => { const l = W.levels.find(l => l.id === id), g = W.e
 { const [, g] = size('forest'), m = g.children[0], e = m.instanceMatrix.array, h = Math.hypot(e[4], e[5], e[6]); check('the hero tree is drawn 104 m tall', Math.abs(h - 104) < .1, h.toFixed(1) + ' m'); }
 { const [, g] = size('shoot'), p = g.children[0].geometry.attributes.position; const nv = 11, row = 19 * nv; let L = 0; for (let q = 0; q < p.count / row; q++) { const a = q * row + 5, b = a + 18 * nv; L = Math.max(L, Math.hypot(p.getX(a) - p.getX(b), p.getY(a) - p.getY(b), p.getZ(a) - p.getZ(b))); } check('longest needle on the shoot is about 19 mm', Math.abs(L - 19) < 2, L.toFixed(1) + ' mm'); }
 { const { atoms } = buildChlorophyll(), N = atoms.filter(a => a.el === 'N').map(a => Math.hypot(...a.p)); check('magnesium to nitrogen is drawn 0.20 to 0.21 nm', N.every(x => x > 2 && x < 2.12), N.map(x => (x / 10).toFixed(3)).join(' ')); }
+{ let ok = true, last = 1e9; for (let i = 0; i <= 3000; i++) { const x = subjectHeight(S_MAX * Math.pow(S_MIN / S_MAX, i / 3000)); if (x <= 0 || x > last * 1.002) ok = false; last = x; } check('the scale never runs backwards while zooming in', ok); }
 // 3. The bar label is always a 1-2-5 length that fits, over the whole range.
 { let ok = true; for (let i = 0; i <= 2000; i++) { const s = S_MAX * Math.pow(S_MIN / S_MAX, i / 2000), H = viewHeight(s, 1.6), b = scaleBar(H, 800, 190), m = +(b.metres / Math.pow(10, Math.floor(Math.log10(b.metres) + 1e-9))).toFixed(6); if (![1, 2, 5].includes(m) || b.px > 190.01 || b.px < 75 || Math.abs(b.px * H / 800 / b.metres - 1) > 1e-9 || !comparison(b.metres)) ok = false; } check('scale bar is a 1-2-5 length of 75 to 190 px at 2,001 depths', ok); }
 // 4. In and out again gives the same picture.

@@ -53,10 +53,10 @@ export function buildForest(quality) {
   // forest floor
   const floor = new THREE.PlaneGeometry(900, 640, 110, 80); floor.rotateX(-Math.PI / 2); floor.translate(0, 0, -160); const p = floor.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, gy(p.getX(i), p.getZ(i))); floor.computeVertexNormals();
   add(g, new THREE.Mesh(floor, mat(e, { frag: 'if(n.y<0.) n=-n; float k=fbm2(vPos.xz*.35),k2=vn2(vPos.xz*3.); col=mix(vec3(.25,.165,.105),vec3(.17,.23,.085),smoothstep(.38,.6,k))*(.6+.7*k2); spec=0.;' })));
-  const ferns = []; for (let i = 0; i < 5200 * quality; i++) { const z = 90 - Math.pow(r(), 1.2) * 260, x = (r() - .5) * (90 + .9 * (260 - z)), s = 1.6 + 2.6 * r() * r(), v = .34 + .42 * r(); ferns.push({ m: trs(V(x, gy(x, z) + s * .36, z), euler(-.25 * r(), r() * 6.28, 0, 'YXZ'), V(s * 1.5, s, s)), d: [v, v * 1.02, v * .9, r()] }); }
+  const ferns = []; for (let i = 0; i < 6500 * quality; i++) { const z = 90 - Math.pow(r(), 1.2) * 260, x = (r() - .5) * (90 + .9 * (260 - z)), s = 1.1 + 1.5 * r() * r(), v = .34 + .42 * r(); if (Math.hypot(x - 1.6, (z - 9) * .4) < 3) continue; ferns.push({ m: trs(V(x, gy(x, z) + s * .36, z), euler(-.25 * r(), r() * 6.28, 0, 'YXZ'), V(s * 1.5, s, s)), d: [v, v * 1.02, v * .9, r()] }); }
   add(g, instances(new THREE.PlaneGeometry(1, 1), mat(e, { uniforms: { map: { value: fernTexture() } }, head: 'uniform sampler2D map;', alphaToCoverage: true, frag: 'vec4 t=texture2D(map,vUv); float w=fwidth(t.a)+.02; alpha=smoothstep(.34-w,.34+w,t.a); if(alpha<.05) discard; col=t.rgb/max(t.a,.3)*vData.rgb; n=vec3(0.,.9,.43); ao=.4+.75*(1.-vUv.y)*0.+.6*vUv.y; spec=.02;' }), ferns));
   // a person, 1.7 m tall, for scale
-  const px = 6, pz = 34, man = new THREE.Group(), cloth = mat(e, { frag: 'col=vPos.y>.8?vec3(.75,.22,.12):vec3(.13,.16,.24);' });
+  const px = 1.6, pz = 5, man = new THREE.Group(), cloth = mat(e, { frag: 'col=vec3(.9,.3,.1); emis=vec3(1.5,.42,.02);' });
   const body = new THREE.CapsuleGeometry(.2, .55, 4, 10); body.translate(0, 1.1, 0); const l1 = new THREE.CapsuleGeometry(.09, .65, 3, 8); l1.translate(-.1, .42, 0); const l2 = l1.clone().translate(.2, 0, 0), head = new THREE.SphereGeometry(.12, 12, 10); head.translate(0, 1.6, 0);
   add(man, new THREE.Mesh(body, cloth), new THREE.Mesh(l1, cloth), new THREE.Mesh(l2, cloth), new THREE.Mesh(head, mat(e, { frag: 'col=vec3(.5,.36,.28);' }))); man.position.set(px, gy(px, pz) + .3, pz); add(g, man);
   // shafts of light in the mist
