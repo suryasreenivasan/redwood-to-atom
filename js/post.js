@@ -3,7 +3,7 @@ import { THREE, NOISE, BACKDROP, G } from './gfx.js';
 import { CAM, FOV } from './scale.js';
 
 const NEAR = .02, FAR = 60, TAN = Math.tan(FOV * Math.PI / 360);
-const quad = (frag, uniforms, blend) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...uniforms, tRnd: G.tRnd }, depthTest: false, depthWrite: false, transparent: !!blend, blending: blend ? THREE.CustomBlending : THREE.NoBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+const quad = (frag, uniforms, blend) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...uniforms, tRnd: G.tRnd, uJit: G.uJit }, depthTest: false, depthWrite: false, transparent: !!blend, blending: blend ? THREE.CustomBlending : THREE.NoBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 vUv; ${NOISE} ${frag}` }))); return s; };
 const DEPTH = `uniform highp sampler2D d; uniform vec4 P; float lin(float z){ return ${(NEAR * FAR).toFixed(3)}/(${FAR.toFixed(1)}-z*${(FAR - NEAR).toFixed(2)}); } float dep(vec2 q){ return lin(texture2D(d,q).r); }`;
 
@@ -49,6 +49,20 @@ export class Post {
      vec3 soft(vec2 q){ vec2 r=vec2(1024.,512.)/exp2(lod),e=.75/r; vec3 c=vec3(0.); for(int i=0;i<9;i++) c+=textureLod(tF,q+vec2(float(i%3)-1.,float(i/3)-1.)*e,lod).rgb*(i==4?.24:(i&1)==0?.075:.115); return c; }
      void main(){ vec3 c=backdrop(vUv); if(kF>0.){ vec3 d=rot*vec3((vUv*2.-1.+vec2(0.,T.w))*T.xy,-1.); vec2 q=d.xy/-d.z/vec2(${BAKE_X},${BAKE_Y})*.5+.5; c=mix(c,soft(q)*dim,kF); } vec2 q=vUv-.5; c*=1.-.40*dot(q,q); c+=(ign(gl_FragCoord.xy)-.5)/255.; gl_FragColor=vec4(c,1.); }`, this.bgU);
   }
+  /** Targets for refining a still picture: the first picture, one pass, and the running average (kept as squares, so bright spots of blur stay bright). */
+  hold() {
+    if (this.sum?.width === this.w && this.sum.height === this.h) return; this.drop(); const o = { depthBuffer: false, minFilter: THREE.LinearFilter }, make = x => new THREE.WebGLRenderTarget(this.w, this.h, { ...o, ...x });
+    this.first = make(); this.one = make(); this.sum = make({ type: THREE.HalfFloatType });
+    if (!this.gaU) { this.gaU = { t: { value: null }, k: { value: 1 } }; this.ga = quad('uniform sampler2D t; uniform float k; void main(){ vec3 c=texture2D(t,vUv).rgb; gl_FragColor=vec4(c*c*k,k); }', this.gaU, true);
+      this.viU = { a: { value: null }, b: { value: null }, k: { value: 0 }, o: { value: 1 }, z: { value: new THREE.Vector4(1, 0, 0, 0) } };
+      this.vi = quad('uniform sampler2D a,b; uniform float k,o; uniform vec4 z; void main(){ vec2 q=(vUv-.5-z.yz)*z.x+.5+z.yz; vec3 c=mix(texture2D(a,q).rgb,sqrt(max(texture2D(b,q).rgb,0.)),k)+(ign(gl_FragCoord.xy)-.5)/255.; gl_FragColor=vec4(c,1.)*o; }', this.viU, true); }
+    this.viU.a.value = this.first.texture; this.viU.b.value = this.sum.texture; this.gaU.t.value = this.one.texture;
+  }
+  drop() { for (const k of ['first', 'one', 'sum']) { this[k]?.dispose(); this[k] = null; } }
+  /** Add the latest pass to the average with weight k. */
+  gather(k) { this.gaU.k.value = k; this.pass(this.ga, this.sum); }
+  /** Put the refined picture on the screen: k, how far it has replaced the first one; o, opacity; zoom, its scale about (x, y) from the centre. */
+  show(k, o = 1, zoom = 1, x = 0, y = 0) { this.viU.k.value = k; this.viU.o.value = o; this.viU.z.value.set(zoom, x, y, 0); this.pass(this.vi, null); }
   size(w, h) { this.w = w; this.h = h; this.rt.setSize(w, h); const half = [Math.ceil(w / 2), Math.ceil(h / 2)]; for (const t of [this.a, this.b, this.c]) t.setSize(...half); const th = [Math.ceil(w / 4), Math.ceil(h / 4)]; this.s.setSize(...th);
     this.P.value.set(TAN * w / h, TAN, 2 / w, 2 / h); this.blU.px.value.set(1 / half[0], 1 / half[1]); this.coU.sp.value.set(1 / th[0], 1 / th[1]); }
   pass(scene, target) { const box = this.box; if (box && target) { const k = target.width / this.w; target.scissor.set(Math.floor(box[0] * k), Math.floor(box[1] * k), Math.ceil(box[2] * k) + 1, Math.ceil(box[3] * k) + 1); target.scissorTest = true; } this.r.setRenderTarget(target); if (box && !target) { const g = this.r.state; g.scissor(this.vec.set(...box)); g.setScissorTest(true); } this.r.render(scene, this.flat); if (box) { if (target) target.scissorTest = false; else this.r.state.setScissorTest(false); } }

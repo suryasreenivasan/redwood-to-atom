@@ -6,10 +6,10 @@ export { THREE };
 const GRID = (() => { const N = 256, v = new Float32Array(N * N), d = new Uint16Array(N * N * 2); let s = 20261; for (let i = 0; i < N * N; i++) { s = (s * 1664525 + 1013904223) >>> 0; let x = s; x ^= x >>> 15; x = Math.imul(x, 0x2c1b3c6d); x ^= x >>> 12; v[i] = (x >>> 0) / 4294967296; }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; d[i * 2] = THREE.DataUtils.toHalfFloat(v[i]); d[i * 2 + 1] = THREE.DataUtils.toHalfFloat(v[(y + 17) % N * N + (x + 37) % N]); }
   const t = new THREE.DataTexture(d, N, N, THREE.RGFormat, THREE.HalfFloatType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
-export const G = { tRnd: { value: GRID }, uTime: { value: 0 }, uPx: { value: 1 / 800 }, uBgA: { value: new THREE.Vector3() }, uBgB: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uBake: { value: 0 }, uMinA: { value: .004 } };
+export const G = { tRnd: { value: GRID }, uTime: { value: 0 }, uPx: { value: 1 / 800 }, uBgA: { value: new THREE.Vector3() }, uBgB: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector4() }, uAsp: { value: 1 }, uBake: { value: 0 }, uMinA: { value: .004 }, uJit: { value: 0 }, uSkyOn: { value: 0 } };
 
 export const NOISE = /* glsl */`
-uniform highp sampler2D tRnd;
+uniform highp sampler2D tRnd; uniform float uJit;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
@@ -18,7 +18,7 @@ float vn2(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(tRnd,(
 float vn3(vec3 p){vec3 i=floor(p),f=p-i;f=f*f*(3.-2.*f);vec2 s=textureLod(tRnd,(i.xy+vec2(37.,17.)*i.z+f.xy+.5)/256.,0.).rg;return mix(s.x,s.y,f.z);}
 float fbm2(vec2 p){return vn2(p)*.5+vn2(p*2.03+7.1)*.28+vn2(p*4.1+3.7)*.15+vn2(p*8.3)*.07;}
 float fbm3(vec3 p){return vn3(p)*.55+vn3(p*2.03+7.1)*.3+vn3(p*4.1+3.7)*.15;}
-float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+float ign(vec2 p){p+=5.588238*uJit;return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
 /** The backdrop. Haze fades things into exactly this colour, so there is never an edge between scene and sky. */
 export const BACKDROP = /* glsl */`
@@ -27,7 +27,7 @@ vec3 backdrop(vec2 uv){ vec2 p=(uv-vec2(.5,.56))*vec2(uAsp,1.); vec3 c=mix(uBgB,
  vec2 g=(uv-uGlow.xy)*vec2(uAsp,1.); return c+uGlow.w*vec3(1.,.93,.78)*(exp(-dot(g,g)*uGlow.z)+.35*exp(-dot(g,g)*uGlow.z*.18)); }`;
 // Colours are written as display colours, lit in linear light, then put through a filmic curve.
 const LIGHT = BACKDROP + /* glsl */`
-uniform float uTime,uPx,uScale,uExp,uHaze,uBake,uMinA,uShOn; uniform vec2 uNear; uniform vec3 uSky,uGround,uSun,uL,uUp; uniform mat4 uShA,uShB; uniform vec2 uShT; uniform highp sampler2DShadow tShA,tShB;
+uniform float uTime,uPx,uScale,uExp,uHaze,uBake,uMinA,uShOn; uniform vec2 uNear; uniform vec3 uSky,uGround,uSun,uL,uUp; uniform mat4 uShA,uShB; uniform vec2 uShT; uniform highp sampler2DShadow tShA,tShB,tShC; uniform mat4 uShC; uniform vec3 uSkyL; uniform float uSkyOn,uShU;
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 tone(vec3 c){ c=max(c*uExp,0.); c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); return pow(clamp(c,0.,1.),vec3(.4545)); }
 float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(texture(t,q+vec3(r,.4*r,0.))+texture(t,q+vec3(-.4*r,r,0.))+texture(t,q+vec3(-r,-.4*r,0.))+texture(t,q+vec3(.4*r,-r,0.))); }
@@ -35,11 +35,14 @@ float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(texture(t,q+vec
 float sunAt(vec3 P,vec3 nl){ if(uShOn<.5) return 1.; vec3 a=(uShA*vec4(P+nl*uShT.x*1.6,1.)).xyz; vec3 e=abs(a-.5); float k=smoothstep(.40,.48,max(e.x,max(e.y,e.z))); float s=0.;
  if(k<1.) s+=(1.-k)*tapsh(tShA,a,1.5/1024.);
  if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:mix(tapsh(tShB,b,1.8/float(textureSize(tShB,0).x)),1.,smoothstep(.40,.5,o))); } return s; }
+/** While a still picture is refined, every pass lights the scene from one more point of the sky, with its own shadow map. */
+float skyAt(vec3 P,vec3 nl){ vec3 c=(uShC*vec4(P+nl*uShU*1.8,1.)).xyz; vec3 e=abs(c-.5); return max(e.x,max(e.y,e.z))>.5?.7:texture(tShC,c); }
 `;
 const SHADE = /* glsl */`
- vec3 alb=lin(col); float nl=dot(n,uL),nv=max(dot(n,v),1e-3),up=dot(n,uUp)*.5+.5; vec3 sun=uSun*sh; vec3 amb=mix(uGround,uSky,up*up*(3.-2.*up))*(.78+.44*dot(n,vec3(.64,.26,.72))); /* a little brighter from the open side behind the viewer */
- vec3 lc=alb*(amb*ao+sun*max(0.,(nl+wrap)/(1.+wrap))*mix(1.,ao,.35));
- if(trans>0.) lc+=trans*alb*tint*(sun*(max(0.,-nl)*.8+.55*pow(max(0.,dot(-v,uL)),3.))+.45*mix(uSky,uGround,up)*ao);
+ vec3 alb=lin(col); float nl=dot(n,uL),nv=max(dot(n,v),1e-3),up=dot(n,uUp)*.5+.5; vec3 sun=uSun*sh; vec3 amb=mix(uGround,uSky,up*up*(3.-2.*up))*(.78+.44*dot(n,vec3(.64,.26,.72)))*ao,thru=mix(uSky,uGround,up)*ao; /* a little brighter from the open side behind the viewer */
+ if(uSkyOn>0.){ float c_=dot(n,uSkyL)*2.,a_=mix(1.,ao,.35); vec3 s_=uSky*uSkyOn*sky_*(.6+.8*dot(uSkyL,uUp)); amb=(s_*max(c_,0.)+uGround*(1.-up)*a_)*(.78+.44*dot(n,vec3(.64,.26,.72))); thru=s_*max(-c_,0.)+uGround*up*a_; }
+ vec3 lc=alb*(amb+sun*max(0.,(nl+wrap)/(1.+wrap))*mix(1.,ao,.35));
+ if(trans>0.) lc+=trans*alb*tint*(sun*(max(0.,-nl)*.8+.55*pow(max(0.,dot(-v,uL)),3.))+.45*thru);
  vec3 hv=normalize(uL+v); float nh=max(dot(n,hv),0.),lh=max(dot(uL,hv),.05),r4=rough*rough; r4*=r4; float q_=nh*nh*(r4-1.)+1.; float D=min(r4/(q_*q_*max(.1,lh*lh)*(rough*4.+2.)),24.);
  vec3 rf=reflect(-v,n); float ru=dot(rf,uUp); float fr=pow(1.-nv,5.)*(1.-rough*.75); vec3 er=mix(uGround,uSky*1.25,smoothstep(-.35,.5,ru))+uSky*1.6*smoothstep(.72-.3*rough,1.,ru)*(1.-rough);
  lc+=spec*(sun*D*max(nl,0.)*(.04+.96*(1.-rough)*(1.-rough)*pow(1.-lh,5.))*3.1+er*(.04*(1.-.4*rough)+fr*.6)*ao);`;
@@ -51,7 +54,7 @@ const HAZE = new WeakMap(), PLAIN = 'float clear_(vec3 P,float d){ return exp(-d
 export function env(o = {}, haze = PLAIN) {
   const e = { uScale: { value: 1 }, uHaze: { value: 0 }, uNear: { value: new THREE.Vector2(.03, .12) }, uExp: { value: 1 }, uShrink: { value: 0 },
     uSky: { value: new THREE.Color(.42, .52, .56) }, uGround: { value: new THREE.Color(.10, .12, .08) }, uSun: { value: new THREE.Color(2.4, 2.15, 1.7) }, uL: { value: V(-.45, .72, .53).normalize() }, uUp: { value: V(0, 1, 0) },
-    uShOn: { value: 0 }, uShA: { value: new THREE.Matrix4() }, uShB: { value: new THREE.Matrix4() }, uShT: { value: new THREE.Vector2(1, 1) }, tShA: { value: DUMMY }, tShB: { value: DUMMY }, ...G };
+    uShOn: { value: 0 }, uShA: { value: new THREE.Matrix4() }, uShB: { value: new THREE.Matrix4() }, uShT: { value: new THREE.Vector2(1, 1) }, tShA: { value: DUMMY }, tShB: { value: DUMMY }, tShC: { value: DUMMY }, uShC: { value: new THREE.Matrix4() }, uShU: { value: 1 }, uSkyL: { value: V(0, 1, 0) }, ...G };
   for (const k in o) { const v = o[k]; if (Array.isArray(v)) e[k].value.setRGB ? e[k].value.setRGB(...v) : e[k].value.set(...v); else if (typeof v === 'number') e[k].value = v; else e[k] = v; }
   HAZE.set(e, haze); return e;
 }
@@ -90,7 +93,7 @@ void main(){ vec3 col=vData.rgb,emis=vec3(0.),tint=vec3(1.),v=normalize(-vView),
  ${opts.transparent ? 'alpha*=nf;' : ''}
  if(alpha<uMinA) discard;
  if(uBake>.5){ gl_FragColor=uBake<1.5?vec4(col*ao,alpha):vec4(n*.5+.5,alpha); return; }
- ${plain ? 'gl_FragColor=vec4(col,alpha);' : `if(trans>0.){ float q_=dot(n,v); if(q_<.22) n=normalize(n+v*(.22-q_)); } float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.; ${SHADE}
+ ${plain ? 'gl_FragColor=vec4(col,alpha);' : `if(trans>0.){ float q_=dot(n,v); if(q_<.22) n=normalize(n+v*(.22-q_)); } float sh=lit_>.01&&(trans>0.||wrap>0.||dot(n,uL)>0.)?lit_*sunAt(at_,toLocal(n)):0.,sky_=uSkyOn>0.?skyAt(at_,toLocal(n)):1.; ${SHADE}
  vec3 out_=tone(lc+emis); float cl_=clear_(vPos,length(vView)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha);`} }`,
   });
 }
@@ -118,7 +121,7 @@ void main(){ float r2=dot(q,q); float w=fwidth(r2); float cov=1.-smoothstep(1.-w
  float nf=smoothstep(uNear.x,uNear.y,-p.z); ${opts.transparent ? '' : 'if(nf<ign(gl_FragCoord.xy)) discard;'} ${frag}
  ${opts.transparent ? 'alpha*=nf*cov;' : 'alpha=cov;'}
  vec4 cp=projectionMatrix*vec4(p,1.); gl_FragDepth=clamp(cp.z/cp.w*.5+.5,0.,1.);
- vec3 nL=normalize(n*mat3(modelViewMatrix)); vec3 P=vPos+nL*vR/uScale; float sh=dot(n,uL)>-.13?lit_*sunAt(P,nL):0.; ${SHADE}
+ vec3 nL=normalize(n*mat3(modelViewMatrix)); vec3 P=vPos+nL*vR/uScale; float sh=dot(n,uL)>-.13?lit_*sunAt(P,nL):0.,sky_=uSkyOn>0.?skyAt(P,nL):1.; ${SHADE}
  vec3 out_=tone(lc+emis); float cl_=clear_(P,length(p)/uScale); if(cl_<.997) out_=mix(backdrop(gl_FragCoord.xy*uPx/vec2(uAsp,1.)),out_,cl_); gl_FragColor=vec4(out_,alpha); }` }));
   m.frustumCulled = false; return m;
 }

@@ -18,3 +18,10 @@ export async function texture(t, name, { w = 1024, h = 1024, mode = 1 } = {}) {
 }
 /** Start a list of jobs a moment from now, then write name.txt, so that whoever waits for the pictures knows when they are all there. */
 export function later(name, job) { setTimeout(async () => { let note; try { note = await job(); } catch (e) { note = 'failed: ' + e.stack; } const gl = window.journey.world.renderer.getContext(); await fetch('/shot?name=' + name + '.txt', { method: 'POST', body: JSON.stringify({ gl: gl.getError(), note }) }); }, 300); }
+/** The refined still picture at each size, beside the first one: name-0.jpg ... */
+export async function refined(name, sizes, { w = 1366, h = 768, n = 64, scale = 1, crop } = {}) {
+  const j = window.journey, W = j.world, gl = W.renderer.getContext(), px = new Uint8Array(4), out = []; j.freeze(true); W.fx = 2; W.resize(w, h, 1); const [x0, y0, cw, ch] = crop || [0, 0, w, h], c = document.createElement('canvas'); c.width = 2 * cw * scale + 6; c.height = ch * scale; const x = c.getContext('2d');
+  for (const [i, s] of sizes.entries()) { const t = []; for (let k = 0; k <= n; k++) { const a = performance.now(); W.refine(s, 0, k); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); t.push(performance.now() - a); if (k === 0 || k === n) x.drawImage(W.renderer.domElement, x0, y0, cw, ch, k ? cw * scale + 6 : 0, 0, cw * scale, ch * scale); if (k % 8 === 7) await new Promise(r => setTimeout(r)); }
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', .88)); await fetch(`/shot?name=${name}-${i}.jpg`, { method: 'POST', body: b }); out.push([+s.toPrecision(3), Math.round(t[0]), Math.round(t.slice(2).reduce((a, b) => a + b) / (n - 1))]); }
+  W.resize(innerWidth, innerHeight, 1); j.freeze(false); return out;
+}

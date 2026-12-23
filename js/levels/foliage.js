@@ -72,8 +72,8 @@ export const shootAtlas = r => once(r, 'shoot', () => {
 });
 const cardGeo = (() => { let g; return () => { if (g) return g; g = new THREE.PlaneGeometry(BOX.w, BOX.h, 3, 1); g.translate(BOX.x0 + BOX.w / 2, 0, 0); return g; }; })();
 /** Foliage read from an atlas: softened edges that keep their coverage far away, relief from the baked normals. */
-const LEAFCARD = (tile, size) => /* glsl */`
- vec2 q=${tile}; vec4 t=texture2D(tC,q); t.a=1.-t.a; float lod=clamp(log2(max(length(fwidth(q))*${size},1.))/5.,0.,1.),th=mix(.45,.33,lod),w=fwidth(t.a)*.7+.04; alpha=smoothstep(th-w,th+w,t.a); if(alpha<max(.05,uMinA)) discard;
+const LEAFCARD = (tile, size, tufts = '') => /* glsl */`
+ vec2 q=${tile}; vec4 t=texture2D(tC,q); t.a=1.-t.a; float lod=clamp(log2(max(length(fwidth(q))*${size},1.))/5.,0.,1.),th=mix(.45,.33,lod),w=fwidth(t.a)*.7+.04; ${tufts} alpha=smoothstep(th-w,th+w,t.a); if(alpha<max(.05,uMinA)) discard;
  vec3 nt=texture2D(tN,q).xyz*2.-1.; nt.xy*=1.15; nt.z=max(nt.z,.15); vec3 T=normalize(vT-n*dot(vT,n)); n=normalize(T*nt.x+cross(n,T)*nt.y+n*nt.z); col=t.rgb*vData.rgb; trans=.45; tint=vec3(1.08,1.02,.55); `;
 const CARD = { vhead: 'varying vec3 vT;', head: 'uniform sampler2D tC,tN; varying vec3 vT;', alphaToCoverage: true };
 export const shootMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = shootAtlas(r); return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
@@ -120,32 +120,38 @@ export const boughAtlas = r => once(r, 'bough', () => {
     all.push(instances(cardGeo(), shootMaterial(e, r, { plain: true, after: 'ao*=.42+.58*smoothstep(-.22,.10,vPos.z);' }), s.shoots.filter(inside)), instances(wood, mat(e, { plain: true, frag: TWIG_FRAG }), s.twigs.filter(inside)), new THREE.Mesh(tube(pts, t => .034 * (1 - t) + .004, 40, 7), mat(e, { plain: true, frag: 'col=mix(vec3(.16,.10,.07),vec3(.36,.25,.18),vn3(vPos*30.));' }))); }
   const o = { w: 2048, h: 1024, box: [0, 2 * w, 0, 2 * h], depth: 4 }; return { c: bake(r, all, { ...o, kind: 1, clear: [.12, .20, .07] }), n: bake(r, all, { ...o, kind: 2 }) };
 });
+/** Far away the needles blur into one smooth green, so the tufts they grow in, half a metre to a metre across, are put back: light ones and dark gaps. */
+const TUFTS = 'float tuft=.56*vn3(vPos*vec3(1.05,1.5,1.05)+vData.a*17.)+.44*vn3(vPos*vec3(2.7,3.6,2.7)+vData.a*31.); t.a+=((tuft-.5)*1.7-.10)*lod*smoothstep(.02,.3,t.a);';
 /** Bough cards: x along the limb. vUv.x runs outwards. Data: brightness, warmth, sky share, seed. */
 export const boughMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = boughAtlas(r); return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
   vert: 'vT=mat3(modelViewMatrix)*instanceMatrix[0].xyz; ' + vert,
-  frag: LEAFCARD('vec2((floor(fract(vData.a*9.)*1.999)+vUv.x*.99+.005)*.5,(step(vData.a,.5)+vUv.y*.98+.01)*.5)', '2048.') + 'col=t.rgb*vData.r*mix(vec3(.92,1.,1.02),vec3(1.10,1.02,.72),vData.g); if(!front&&vData.a<=.5) col=mix(col,vec3(dot(col,vec3(.33)))*vec3(.94,1.20,.98),.22); rough=.7; spec=.12; ' + frag }); };
+  frag: LEAFCARD('vec2((floor(fract(vData.a*9.)*1.999)+vUv.x*.99+.005)*.5,(step(vData.a,.5)+vUv.y*.98+.01)*.5)', '2048.', TUFTS) + 'col=t.rgb*mix(1.,.34+1.22*tuft,.45+.55*lod); col*=mix(vec3(1.),mix(vec3(.90,.98,1.04),vec3(1.12,1.04,.80),tuft),lod); n=normalize(n+uUp*(tuft-.42)*1.1*lod); col*=vData.r*mix(vec3(.92,1.,1.02),vec3(1.10,1.02,.72),vData.g); if(!front&&vData.a<=.5) col=mix(col,vec3(dot(col,vec3(.33)))*vec3(.94,1.20,.98),.22); rough=.7; spec=.12; ' + frag }); };
 
 /** Bark: rgb = slope across, slope up, height; a = weathering. One tile is about 1.7 m around and 6.4 m tall. */
 export const barkTexture = r => once(r, 'bark', () => {
   // Long plates that lock into each other: cells ten times taller than wide, with fibres running up them.
   const H = `vec3 pl(vec2 p,vec2 per,float s){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int k=0;k<15;k++){ vec2 g=vec2(k%5-2,k/5-1),q=mod(i+g,per),o=h22(q+s); vec2 r=g+o-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=h21(q+s+3.); } else b=min(b,d); } return vec3(sqrt(b)-sqrt(a),id,sqrt(a)); }
   vec4 all_(vec2 u){ u=fract(u); vec2 w=u; w.x+=.022*(tn(u*vec2(4.,3.),vec2(4.,3.))-.5)+.012*(tn(u*vec2(14.,16.),vec2(14.,16.))-.5)+.0030*(tn(u*vec2(40.,70.),vec2(40.,70.))-.5);
-   vec3 A=pl(w*vec2(17.,3.),vec2(17.,3.),0.),B=pl(w*vec2(47.,10.),vec2(47.,10.),9.); float f=tn(w*vec2(190.,9.),vec2(190.,9.)),f2=tn(w*vec2(420.,34.),vec2(420.,34.)),cr=tn(u*vec2(33.,75.),vec2(33.,75.));
-   float wd=mix(.20,.42,tn(u*vec2(9.,5.)+3.,vec2(9.,5.))),a=smoothstep(0.,wd,A.x+.05*(cr-.5)),b=smoothstep(0.,.42,B.x); a=.35*a+.65*sqrt(a); float h=a*(.42+.16*A.y+.15*b)+(.55+.45*a)*(.15*f+.10*f2); return vec4(h,A.y,B.y,f); }`;
+   vec3 A=pl(w*vec2(15.,3.),vec2(15.,3.),0.),B=pl(w*vec2(41.,9.),vec2(41.,9.),9.); float f=tn(w*vec2(190.,7.),vec2(190.,7.)),f2=tn(w*vec2(430.,26.),vec2(430.,26.)),f3=tn(w*vec2(86.,5.),vec2(86.,5.)),cr=tn(u*vec2(33.,75.),vec2(33.,75.));
+   float wd=mix(.10,.30,tn(u*vec2(9.,5.)+3.,vec2(9.,5.))),str_=.26*(f3-.5)+.20*(f-.5)+.10*(f2-.5)+.06*(cr-.5),a=smoothstep(-.10,wd+.14,A.x+str_),b=smoothstep(-.10,.34,B.x+1.1*str_); float h=.10+a*(.30+.08*A.y)+a*b*.20+(.6+.4*a)*(.15*f+.12*f2+.10*f3); return vec4(h,A.y,B.y,f); }`;
   // first the heights, then slopes read off them
   const raw = paint(r, 1024, 2048, 'o=all_(uv);', { head: TILE + H, exact: true });
   const out = paint(r, 1024, 2048, 'ivec2 i=ivec2(gl_FragCoord.xy),S=ivec2(1024,2048); vec4 c=texelFetch(tIn,i,0); float x0=texelFetch(tIn,(i+S-ivec2(1,0))%S,0).x,x1=texelFetch(tIn,(i+ivec2(1,0))%S,0).x,y0=texelFetch(tIn,(i+S-ivec2(0,1))%S,0).x,y1=texelFetch(tIn,(i+ivec2(0,1))%S,0).x; o=vec4(.5+(x0-x1)*3.,.5+(y0-y1)*3.,c.x,.40*tn(uv*vec2(6.,5.)+2.,vec2(6.,5.))+.25*c.y+.15*c.z+.20*c.w);', { head: TILE + 'uniform sampler2D tIn;', uniforms: { tIn: { value: raw } } });
   raw.renderTarget?.dispose(); return out;
 });
 export const TRUNK = { x: -4.4, z: -4.6, r: 1.35 };       // the hero tree at the height of the branch, metres
-/** Bark shading. Needs tBark; `centre` is the trunk's axis (x, z). k: strength of the relief. */
-export const bark = (centre, k = 1) => /* glsl */`
+/** Strips and strings of bark, from the same texture at a finer scale, lying a little askew. */
+const CLOSE = `vec2 cu=vec2(ba*31.+.05*vPos.y+.22*vn2(vec2(ba*40.,vPos.y*.9)),vPos.y/1.35); vec4 c2=texture2D(tBark,cu,-.6),c3=texture2D(tBark,cu*vec2(3.1,2.3)+.37,-.4); float s2=smoothstep(.10,.62,c2.z),s3=smoothstep(.12,.60,c3.z);
+ col*=(.50+.36*s2+.30*s3)*(.86+.34*c2.w); col=mix(col,col*vec3(1.22,.92,.74),(1.-s2)*.55); n=normalize(n+bt*((c2.x-.5)*1.5+(c3.x-.5)*.9)+bu*((c2.y-.5)*1.1+(c3.y-.5)*.6)); ao*=.66+.24*s2+.14*s3;`;
+/** Bark shading. Needs tBark; `centre` is the trunk's axis (x, z). k: strength of the relief. close: add the single fibres seen from a few metres. */
+export const bark = (centre, k = 1, close = false) => /* glsl */`
  float ba=atan(vPos.x-${centre}.x,vPos.z-${centre}.y)*.15915494; vec4 bk=texture2D(tBark,vec2(ba*5.+vData.a*3.,vPos.y/6.4+vData.a*7.),-.4); vec3 bu=toView(vec3(0.,1.,0.)),bt=normalize(cross(bu,n));
  float big=vn2(vec2(ba*9.+vData.a*40.,vPos.y*.16)),moss=vn2(vec2(ba*14.,vPos.y*.5));
  // furrows a hand deep that run for many metres, wandering a little and merging
  float fp=ba*88.+2.6*vn2(vec2(ba*12.+vData.a*9.,vPos.y*.11))+1.1*vn2(vec2(ba*31.,vPos.y*.45)),fd=1.-smoothstep(.0,.62,abs(sin(fp))),fs=cos(fp)*sign(sin(fp))*fd,fk=1.-smoothstep(.5,1.6,fwidth(fp)); fd=mix(.28,fd,fk);
- float hue=fract(vData.a*7.7),hb=smoothstep(.08,.72,bk.z); col=mix(vec3(.215,.105,.070),mix(vec3(.335,.190,.130),vec3(.455,.255,.165),bk.w*.7+hue*.35),hb); col=mix(col,vec3(.43,.355,.295),smoothstep(.42,.95,bk.w*.45+big*.5+hue*.14)*smoothstep(.35,.85,bk.z)*.50); col*=(.80+.36*hb+.10*bk.w)*(1.-.26*fd);
- n=normalize(n+(bt*((bk.x-.5)*2.+fs*fk*.55)+bu*(bk.y-.5)*1.2)*${(k * 1.7).toFixed(2)}); ao*=(.56+.44*smoothstep(.04,.46,bk.z))*(1.-.46*fd); rough=.9; spec=.4; `;
+ float hue=fract(vData.a*7.7),hb=smoothstep(.12,.70,bk.z),fib=bk.w; vec3 deep=vec3(.255,.150,.108),cinn=mix(vec3(.400,.235,.165),vec3(.455,.275,.195),hue),gray=mix(vec3(.455,.345,.280),vec3(.500,.405,.340),hue);
+ col=mix(deep,cinn,smoothstep(.0,.55,hb)); col=mix(col,gray,smoothstep(.45,1.0,hb*.55+fib*.40+(big-.5)*.65)*.85); col*=(.80+.42*fib)*(1.-.20*fd); col=mix(col,col*vec3(.80,.98,.72)+vec3(.0,.012,.0),smoothstep(.62,.9,moss)*.5);
+ n=normalize(n+(bt*((bk.x-.5)*2.+fs*fk*.55)+bu*(bk.y-.5)*1.2)*${(k * 1.15).toFixed(2)}); ao*=(.62+.38*smoothstep(.10,.50,bk.z))*(1.-.30*fd); ${close ? CLOSE : ''} rough=.92; spec=.3; `;
 
 /** The bough the hero shoot belongs to (metres). The branch and shoot levels both draw it, so nothing changes as one fades into the other. */
 const LIMB = () => [V(TRUNK.x, -.35, TRUNK.z), V(-2.95, .28, -4.15), V(-1.75, .52, -2.2), V(-.72, .36, -.62), V(-.10, .19, -.30), V(.42, -.12, -.20), V(.95, -.72, -.16)];
@@ -201,6 +207,6 @@ export function buildBranch(quality, renderer) {                      // unit: m
   add(g, patches(woody, mat(e, { frag: TWIG_FRAG }), more.twigs, 1.6, .2, 1.6), new THREE.Mesh(twigTubes(S.curves, 1), mat(e, { frag: WOOD('1.') })), patches(tube(low.stem, t => 1.0 - .6 * t, 12, 5), tip, near, .12, .13, .12), instances(tube(stem, t => 1.05 - .65 * t, 40, 7), tip, one));
   const limbMat = mat(e, { frag: LIMBWOOD('1.') }); add(g, new THREE.Mesh(tube(LIMB(), limbR, 160, 14), limbMat), ...wood.map(w => new THREE.Mesh(w, limbMat)));
   const trunk = new THREE.CylinderGeometry(TRUNK.r * .96, TRUNK.r * 1.04, 16, 96, 40, true); trunk.translate(TRUNK.x, 0, TRUNK.z);
-  add(g, instances(trunk, mat(e, { head: 'uniform vec2 uTrunk; uniform sampler2D tBark;', uniforms: { uTrunk: { value: new THREE.Vector2(TRUNK.x, TRUNK.z) }, tBark: { value: barkTexture(renderer) } }, frag: bark('uTrunk') }), [{ m: new THREE.Matrix4(), d: [1, 1, 1, .5] }]));
+  add(g, instances(trunk, mat(e, { head: 'uniform vec2 uTrunk; uniform sampler2D tBark;', uniforms: { uTrunk: { value: new THREE.Vector2(TRUNK.x, TRUNK.z) }, tBark: { value: barkTexture(renderer) } }, frag: bark('uTrunk', 1.5, true) }), [{ m: new THREE.Matrix4(), d: [1, 1, 1, .5] }]));
   return g;
 }

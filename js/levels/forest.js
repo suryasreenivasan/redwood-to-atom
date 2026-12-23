@@ -35,14 +35,14 @@ export function buildForest(quality, renderer) {
   for (let i = 0; i < 6000 && trees.length < 250 * (.55 + .45 * quality); i++) {
     const z = 178 - Math.pow(r(), .80) * 470, x = (r() - .5) * (170 + 1.25 * (300 - z)), corridor = z > -2 ? 8 + z * .17 : 0;
     if (Math.abs(x) < corridor) continue; if (trees.some(t => Math.hypot(t.x - x, t.z - z) < (t.hero ? 11 : 7.2))) continue;
-    const big = r(); trees.push({ x, z, h: 55 + 52 * Math.sqrt(big), r: 1.0 + 1.9 * big * big, wide: .72 + .55 * r(), top: r() < .16 ? .90 + .07 * r() : 1 });
+    const big = r(); trees.push({ x, z, h: 55 + 52 * Math.sqrt(big), r: 1.0 + 1.9 * big * big, wide: .72 + .55 * r(), top: r() < .16 ? .955 + .03 * r() : 1 });
   }
   for (let i = 0; i < 900 && trees.length < 420 * quality; i++) { // young ones waiting for light
     const z = 150 - r() * 330, x = (r() - .5) * (130 + .9 * (260 - z)), corridor = z > -2 ? 10 + z * .2 : 3; if (Math.abs(x) < corridor || trees.some(t => Math.hypot(t.x - x, t.z - z) < 1.6 + t.r)) continue; const h = 5 + 24 * r() * r(); trees.push({ x, z, h, r: .05 + h * .009, young: 1 }); }
   const fine = [], rough = [], slim = [], cards = [], close = [];
   for (const t of trees) { const y0 = gy(t.x, t.z) - 1, lean = trs(V(t.x, y0, t.z), euler((r() - .5) * .025, 0, t.hero ? 0 : (r() - .5) * .03), V(t.r, t.h, t.r)), seed = r();
     (t.hero || (!t.young && t.z > -40 && t.z < 140 && Math.abs(t.x) < 50) ? fine : t.young ? slim : rough).push({ m: lean, d: [t.x, t.z, t.hero ? 1 : 0, seed] });
-    const n = t.young ? Math.floor(26 + t.h * 1.9) : Math.floor((t.hero ? 200 : t.z > -110 ? 165 : 90) * (.5 + .5 * quality)), base = t.young ? .06 : t.hero ? .24 : .30 + .22 * r(), reach = t.young ? .9 + t.h * .13 : (5.6 + 1.6 * t.r) * (t.wide ?? 1);
+    const n = t.young ? Math.floor(26 + t.h * 1.9) : Math.floor((t.hero ? 200 : t.z > -110 ? 165 : 90) * (.5 + .5 * quality)), base = t.young ? .06 : t.hero ? .24 : .30 + .22 * r(), _ = t.base = base, reach = t.young ? .9 + t.h * .13 : (5.6 + 1.6 * t.r) * (t.wide ?? 1);
     for (let i = 0; i < n; i++) { const f = Math.pow((i + r()) / n, t.young ? 1 : .74) * (t.top ?? 1), a = i * 2.39996 + r() * 1.5, hh = base + (1.0 - base) * f, y = y0 + hh * t.h;
       const gap = Math.sin(a * 1.0 + seed * 40 + f * 9) * Math.sin(f * 23 + seed * 60); if (!t.young && gap > .62) continue; // real crowns have holes
       const w = (reach * Math.pow(1 - f, .50) * (.38 + .74 * r()) * (t.young ? 1 : .62 + .38 * Math.min(1, f * 5)) + (t.young ? .35 : 1.1)) * (t.z > -110 ? 1 : 1.3), dir = V(Math.cos(a), 0, -Math.sin(a)), foot = V(t.x, y, t.z).addScaledVector(dir, t.r * (1 - f) * .45);
@@ -50,11 +50,15 @@ export function buildForest(quality, renderer) {
       const slope = t.young ? .1 - .25 * r() : (f - .55) * .85 + (r() - .5) * .55, sky = clamp(.30 + .55 * f + .2 * r()), v = .68 + .38 * r(), warm = r() * r(), list = Math.hypot(tip.x, tip.y, tip.z) < 11 || Math.hypot(foot.x, foot.y, foot.z) < 9 ? close : cards;
       const put = (roll, sd, yaw = 0) => { const k0 = w / BOUGH.w * (1 - Math.abs(yaw) * .3), k = Math.max(k0, t.young ? .34 : .62), thin = clamp(.42 + .58 * k0 / k), q = euler(roll, a + yaw, slope, 'YZX'), at = k > k0 ? foot.clone().addScaledVector(V(1, 0, 0).applyQuaternion(q), (k0 - k) * BOUGH.w) : foot; list.push({ m: trs(at, q, V(k, k * thin * (sd > .5 ? 1.15 + .4 * r() : .8 + .3 * r()), k)), d: [v * (.85 + .3 * r()), warm, sky, sd] }); };
       put(-Math.PI / 2 + (r() - .5) * 1.2, r() * .5); if (t.z > -140 || i % 3) put((r() - .5) * .6, .5001 + r() * .4999, (r() - .5) * .5); if (!t.young && t.z > -110 && r() < .3) put((r() - .5) * .9, .5001 + r() * .4999, (r() < .5 ? 1 : -1) * (.4 + .5 * r())); } }
+  // the shaded heart of each crown: hanging sprays behind the trunk, so that no sky shows through beside it
+  for (const t of trees) { if (t.hero || t.young) continue; const n = t.z > -110 ? 26 : 14, y0 = gy(t.x, t.z) - 1, span = (5.6 + 1.6 * t.r) * (t.wide ?? 1); for (let i = 0; i < n; i++) { const f = (i + r()) / n * (t.top ?? 1), side = i % 2 ? 1 : -1, w = Math.max(1.6, span * Math.pow(1 - f, .6) * (.42 + .25 * r())), k = w / BOUGH.w; cards.push({ m: trs(V(t.x - side * .5, y0 + (t.base + (1 - t.base) * f) * t.h, t.z - t.r * (1 - f) * .7 - .3), euler((r() - .5) * .5, side > 0 ? 0 : Math.PI, -.12 - .25 * r(), 'YZX'), V(k, k * 1.35, k)), d: [.62 + .2 * r(), r() * .3, -.05, .5001 + r() * .4999] }); } }
   // trunks: flared and fluted at the foot, straight and slightly uneven above
   const shape = 'float R(float a,float h,vec4 D){ float f; if(D.z>.5) f=mix(1.5,.553,smoothstep(0.,.3,h))*(1.-smoothstep(.34,1.,h)*.985); else f=mix(1.,.62,smoothstep(0.,.42,h))*(1.-smoothstep(.40,1.,h)*.985)+.42*exp(-h*30.); float s=D.w*50.; float fl=exp(-h*22.); return f*(1.+fl*(.13*sin(a*5.+s)+.10*sin(a*8.+s*2.3)+.05*sin(a*13.+s))+.022*sin(a*3.+h*9.+s)+.014*sin(a*7.-h*17.+s*3.)); } ';
   const trunkMat = mat(e, { vhead: 'varying float vH; ' + shape, head: 'uniform sampler2D tBark; varying float vH;', uniforms: { tBark: { value: barkTexture(renderer) } },
     vert: 'float hh=p.y,an=atan(p.x,p.z); vH=hh; float r0=R(an,hh,aData),r1=(R(an+.03,hh,aData)-r0)/.03; float sa=sin(an),ca=cos(an); nn=vec3(sa*r0-ca*r1,(R(an,hh+.01,aData)-r0)*-.0,ca*r0+sa*r1); nn=normalize(nn); p.xz=vec2(sa,ca)*r0;',
-    frag: 'float foot=exp(-vH*16.); ao*=1.-.6*exp(-vH*70.);' + bark('vData.xy', 1.15) + 'col=mix(col,mix(vec3(.10,.15,.04),vec3(.24,.32,.09),moss),clamp(foot*1.3*smoothstep(.35,.75,moss+.25*n.y)+.35*smoothstep(.62,.85,big)*smoothstep(.4,.0,vH),0.,.85));' });
+    frag: `float foot=exp(-vH*16.); ao*=1.-.6*exp(-vH*70.);${bark('vData.xy', 1.15)} col=mix(col,mix(vec3(.10,.15,.04),vec3(.24,.32,.09),moss),clamp(foot*1.3*smoothstep(.35,.75,moss+.25*n.y)+.35*smoothstep(.62,.85,big)*smoothstep(.4,.0,vH),0.,.85));
+     // old burns: black hollows at the foot of some trees, as in most old groves
+     if(fract(vData.a*13.7)>.60&&vData.z<.5){ float bx=abs(fract(ba-(fract(vData.a*31.)-.5)*.34+.5)-.5)*6.2832,by=vH/(.05+.11*fract(vData.a*57.)); float burn=1.-smoothstep(.72,1.02,by+bx*1.5+.55*(vn2(vec2(ba*70.,vPos.y*.7))-.5)); col=mix(col,vec3(.050,.045,.044)*(.6+.9*bk.w),burn*.94); ao*=1.-.35*burn; }` });
   const tall = (a, b) => { const c = new THREE.CylinderGeometry(1, 1, 1, a, b, true); c.translate(0, .5, 0); const p = c.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.pow(p.getY(i), 1.7)); return c; };
   add(g, instances(tall(72, 44), trunkMat, fine), instances(tall(16, 14), trunkMat, rough), instances(tall(6, 5), trunkMat, slim));
   const cardOf = (a, b) => { const c = new THREE.PlaneGeometry(BOUGH.w, BOUGH.h, a, b); c.translate(BOUGH.w / 2, 0, 0); return c; }, card = cardOf(4, 1), farCard = cardOf(2, 1);
