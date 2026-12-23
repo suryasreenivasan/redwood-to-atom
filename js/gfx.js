@@ -30,13 +30,14 @@ const LIGHT = BACKDROP + /* glsl */`
 uniform float uTime,uPx,uScale,uExp,uHaze,uBake,uMinA,uShOn; uniform vec2 uNear; uniform vec3 uSky,uGround,uSun,uL,uUp; uniform mat4 uShA,uShB; uniform vec2 uShT; uniform highp sampler2DShadow tShA,tShB,tShC; uniform mat4 uShC; uniform vec3 uSkyL; uniform float uSkyOn,uShU;
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 tone(vec3 c){ c=max(c*uExp,0.); c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14); return pow(clamp(c,0.,1.),vec3(.4545)); }
-float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(texture(t,q+vec3(r,.4*r,0.))+texture(t,q+vec3(-.4*r,r,0.))+texture(t,q+vec3(-r,-.4*r,0.))+texture(t,q+vec3(.4*r,-r,0.))); }
+float tap(highp sampler2DShadow t,vec3 q){ return textureLod(t,q,0.); } // an explicit level lets the graphics card skip lookups it does not need
+float tapsh(highp sampler2DShadow t,vec3 q,float r){ return .25*(tap(t,q+vec3(r,.4*r,0.))+tap(t,q+vec3(-.4*r,r,0.))+tap(t,q+vec3(-r,-.4*r,0.))+tap(t,q+vec3(.4*r,-r,0.))); }
 /** Sunlight reaching P (local units). Two baked maps: a sharp one around the target, a wide one for the rest. */
 float sunAt(vec3 P,vec3 nl){ if(uShOn<.5) return 1.; vec3 a=(uShA*vec4(P+nl*uShT.x*1.6,1.)).xyz; vec3 e=abs(a-.5); float k=smoothstep(.40,.48,max(e.x,max(e.y,e.z))); float s=0.;
  if(k<1.) s+=(1.-k)*tapsh(tShA,a,1.5/1024.);
  if(k>0.){ vec3 b=(uShB*vec4(P+nl*uShT.y*1.6,1.)).xyz; e=abs(b-.5); float o=max(e.x,max(e.y,e.z)); s+=k*(o>.5?1.:mix(tapsh(tShB,b,1.8/float(textureSize(tShB,0).x)),1.,smoothstep(.40,.5,o))); } return s; }
 /** While a still picture is refined, every pass lights the scene from one more point of the sky, with its own shadow map. */
-float skyAt(vec3 P,vec3 nl){ vec3 c=(uShC*vec4(P+nl*uShU*1.8,1.)).xyz; vec3 e=abs(c-.5); return max(e.x,max(e.y,e.z))>.5?.7:texture(tShC,c); }
+float skyAt(vec3 P,vec3 nl){ vec3 c=(uShC*vec4(P+nl*uShU*1.8,1.)).xyz; vec3 e=abs(c-.5); return max(e.x,max(e.y,e.z))>.5?.7:tap(tShC,c); }
 `;
 const SHADE = /* glsl */`
  vec3 alb=lin(col); float nl=dot(n,uL),nv=max(dot(n,v),1e-3),up=dot(n,uUp)*.5+.5; vec3 sun=uSun*sh; vec3 amb=mix(uGround,uSky,up*up*(3.-2.*up))*(.78+.44*dot(n,vec3(.64,.26,.72)))*ao,thru=mix(uSky,uGround,up)*ao; /* a little brighter from the open side behind the viewer */

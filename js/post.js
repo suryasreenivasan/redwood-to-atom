@@ -5,7 +5,7 @@ import { CAM, FOV } from './scale.js';
 const NEAR = .02, FAR = 60, TAN = Math.tan(FOV * Math.PI / 360);
 const quad = (frag, uniforms, blend) => { const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...uniforms, tRnd: G.tRnd, uJit: G.uJit }, depthTest: false, depthWrite: false, transparent: !!blend, blending: blend ? THREE.CustomBlending : THREE.NoBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 vUv; ${NOISE} ${frag}` }))); return s; };
-const DEPTH = `uniform highp sampler2D d; uniform vec4 P; float lin(float z){ return ${(NEAR * FAR).toFixed(3)}/(${FAR.toFixed(1)}-z*${(FAR - NEAR).toFixed(2)}); } float dep(vec2 q){ return lin(texture2D(d,q).r); }`;
+const DEPTH = `uniform highp sampler2D d; uniform vec4 P; float lin(float z){ return ${(NEAR * FAR).toFixed(3)}/(${FAR.toFixed(1)}-z*${(FAR - NEAR).toFixed(2)}); } float dep(vec2 q){ return lin(textureLod(d,q,0.).r); }`;
 
 export class Post {
   constructor(renderer, samples) {
@@ -34,7 +34,7 @@ export class Post {
     // Light shafts: walk along each ray and ask the baked sun map whether that bit of mist is lit.
     this.sh = quad(`${DEPTH} uniform mat4 m,inv; uniform vec3 cam,L; uniform float uTime,off,beam,reach; uniform highp sampler2DShadow sm;
      void main(){ float z=min(dep(vUv),20.); vec3 e=(inv*vec4((vUv*2.-1.+vec2(0.,off))*P.xy*z,-z,1.)).xyz-cam; float len=length(e); vec3 dir=e/len; len=min(len,reach); float st=len/22.,j=ign(gl_FragCoord.xy),s=0.;
-      for(int i=0;i<22;i++){ float f=(float(i)+j)*st; vec3 p=cam+dir*f; vec3 q=(m*vec4(p,1.)).xyz; float o=max(abs(q.x-.5),abs(q.y-.5)); float l=o>.5?1.:texture(sm,q+vec3(0.,0.,-.002)); /* the canopy goes on above and beyond what is modelled: only gaps in it let beams through */ l*=mix(1.,.10+3.4*smoothstep(.56,.80,vn2(q.xy*vec2(74.,74.)+3.)*.72+vn2(q.xy*190.)*.28),beam); float hgt=exp(-max(p.y+20.,0.)*.022); float n=.45+1.1*vn3(p*.045+vec3(uTime*.06,0.,uTime*.03)); s+=l*hgt*n*exp(-f*.0062)*st; }
+      for(int i=0;i<22;i++){ float f=(float(i)+j)*st; vec3 p=cam+dir*f; vec3 q=(m*vec4(p,1.)).xyz; float o=max(abs(q.x-.5),abs(q.y-.5)); float l=o>.5?1.:textureLod(sm,q+vec3(0.,0.,-.002),0.); /* the canopy goes on above and beyond what is modelled: only gaps in it let beams through */ l*=mix(1.,.10+3.4*smoothstep(.56,.80,vn2(q.xy*vec2(74.,74.)+3.)*.72+vn2(q.xy*190.)*.28),beam); float hgt=exp(-max(p.y+20.,0.)*.022); float n=.45+1.1*vn3(p*.045+vec3(uTime*.06,0.,uTime*.03)); s+=l*hgt*n*exp(-f*.0062)*st; }
       float g=dot(dir,L); float ph=.16+.9*pow(max(g*.5+.5,0.),5.); s=1.-exp(-s*.017*ph); gl_FragColor=vec4(vec3(s),1.); }`, this.shU);
     this.coU = { t, d, P, C: this.dfU.C, F: this.dfU.F, tA: { value: this.b.texture }, tD: { value: this.c.texture }, tS: { value: this.s.texture }, k: { value: 1 }, A: { value: 0 }, S: { value: 0 }, sc: { value: new THREE.Color(1, .9, .68) }, sp: { value: new THREE.Vector2() } };
     this.co = quad(`${DEPTH} uniform sampler2D t,tA,tD,tS; uniform float k,A,C,F,S; uniform vec3 sc; uniform vec2 sp; ${COC}
@@ -55,7 +55,7 @@ export class Post {
     this.first = make(); this.one = make(); this.sum = make({ type: THREE.HalfFloatType });
     if (!this.gaU) { this.gaU = { t: { value: null }, k: { value: 1 } }; this.ga = quad('uniform sampler2D t; uniform float k; void main(){ vec3 c=texture2D(t,vUv).rgb; gl_FragColor=vec4(c*c*k,k); }', this.gaU, true);
       this.viU = { a: { value: null }, b: { value: null }, k: { value: 0 }, o: { value: 1 }, z: { value: new THREE.Vector4(1, 0, 0, 0) } };
-      this.vi = quad('uniform sampler2D a,b; uniform float k,o; uniform vec4 z; void main(){ vec2 q=(vUv-.5-z.yz)*z.x+.5+z.yz; vec3 c=mix(texture2D(a,q).rgb,sqrt(max(texture2D(b,q).rgb,0.)),k)+(ign(gl_FragCoord.xy)-.5)/255.; gl_FragColor=vec4(c,1.)*o; }', this.viU, true); }
+      this.vi = quad('uniform sampler2D a,b; uniform float k,o; uniform vec4 z; void main(){ vec2 q=(vUv-.5-z.yz)*z.x+.5+z.yz; vec3 c=mix(texture2D(a,q).rgb,sqrt(max(texture2D(b,q).rgb,0.)),k)+(ign(gl_FragCoord.xy)-.5)/255.; gl_FragColor=vec4(c,1.)*o*step(max(abs(q.x-.5),abs(q.y-.5)),.5); }', this.viU, true); }
     this.viU.a.value = this.first.texture; this.viU.b.value = this.sum.texture; this.gaU.t.value = this.one.texture;
   }
   drop() { for (const k of ['first', 'one', 'sum']) { this[k]?.dispose(); this[k] = null; } }

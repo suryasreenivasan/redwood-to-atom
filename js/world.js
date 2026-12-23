@@ -79,6 +79,7 @@ export class World {
   }
   /** One more shadow map, from direction S, fitted to what is in view. It says which surfaces see that point of the sky. */
   skyMap(l, S, H) {
+    const key = l.id + this.skyN; if (this.skyKey === key) { G.uSkyOn.value = SKYGAIN; return; } this.skyKey = key;
     const g = l.group, e = g.userData.env, r = this.renderer, keep = [this.pivot.rotation.clone(), e.uNear.value]; if (!this.skyRT) { const t = new THREE.DepthTexture(SKYMAP, SKYMAP, THREE.UnsignedIntType); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter; this.skyRT = new THREE.WebGLRenderTarget(SKYMAP, SKYMAP, { depthTexture: t, format: THREE.RedFormat }); this.skyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); }
     l.skip ||= (() => { const a = []; g.traverse(o => { if (o.material?.transparent || o.userData.noShadow) a.push(o); }); return a; })(); const seen = l.skip.map(o => o.visible); l.skip.forEach(o => { o.visible = false; });
     const half = Math.min(l.shade[1], Math.max(l.shade[0], H / l.unit * 1.25)), deep = l.shade[1] * 1.6, cam = this.skyCam; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.far = deep * 2; cam.updateProjectionMatrix(); cam.position.copy(S).multiplyScalar(deep); cam.up.set(.3, .1, 1); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
@@ -90,17 +91,19 @@ export class World {
   /** Refine a still picture. Pass 0 is the ordinary picture; every later pass moves the picture by part of a pixel, the eye by part of a lens,
    *  and the sky light to a new point of the sky, and the average of them all has soft light, smooth edges and true blur. */
   refine(s, time, i) {
-    const P = this.post; P.hold(); if (i === 0) { this.render(s, time, P.first); P.show(0); return; }
-    const a = halton(i, 5) * 6.2832, R = Math.sqrt(halton(i, 7)), b = halton(i, 2) * 6.2832, y = .06 + .94 * halton(i, 3), c = Math.sqrt(1 - y * y);
+    const P = this.post; P.hold(); if (i === 0) { this.skyKey = ''; this.shown = 0; this.render(s, time, P.first); P.show(0); return; }
+    const a = halton(i, 5) * 6.2832, R = Math.sqrt(halton(i, 7)), m = this.skyN = (i + 1) >> 1, b = halton(m, 2) * 6.2832, y = .06 + .94 * halton(m, 3), c = Math.sqrt(1 - y * y);
     this.jit = { x: halton(i, 2) - .5, y: halton(i, 3) - .5, lx: Math.cos(a) * R, ly: Math.sin(a) * R, sky: V(Math.cos(b) * c, y, Math.sin(b) * c) }; G.uJit.value = i % 97; G.uSkyOn.value = SKYGAIN;
     try { this.render(s, time, P.one); } finally { this.jit = null; G.uJit.value = 0; G.uSkyOn.value = 0; this.lensAt(0, 0, 0, 0); } P.gather(1 / i); P.show(this.shown = smooth(2, 18, i));
   }
+  /** While the view starts moving again, the refined picture of size `from` lies over the new one and fades, growing or shrinking with it. */
+  linger(o, from) { const [x, y] = this.project([0, 0, 0]); this.post.show(this.shown, o, this.s / from, x / this.w - .5, .5 - y / this.h); }
   /** Camera projection moved by (x, y) pixels, for an eye moved by (lx, ly) that keeps the plane in focus where it is. */
   lensAt(x, y, lx, ly) { const c = this.camera, m = c.projectionMatrix.elements; c.updateProjectionMatrix(); m[8] += x * 2 / this.pw - m[0] * lx / CAM; m[9] += y * 2 / this.ph - m[5] * ly / CAM; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
   sky(H) { const c = track(SKY, H); G.uBgA.value.set(c[0], c[1], c[2]); G.uBgB.value.set(c[3], c[4], c[5]); G.uGlow.value.set(c[6], c[7], c[8], c[9]); }
   /** Draw the view for short-side size s (metres). The picture depends only on s, the orbit and the clock. */
   render(s, time = 0, out = null) {
-    const H = this.H = viewHeight(s, this.aspect), r = this.renderer, [px, py, pitch, yaw] = track(VIEW, s), k = s / H, P = this.post; G.uTime.value = time;
+    this.s = s; const H = this.H = viewHeight(s, this.aspect), r = this.renderer, [px, py, pitch, yaw] = track(VIEW, s), k = s / H, P = this.post; G.uTime.value = time;
     this.ensure(this.levels[0]); this.camera.position.set(px * k, py * k, CAM); this.pivot.rotation.set(pitch + this.orbit.x, yaw + this.orbit.y, 0); this.sky(H);
     const b = P.bgU, off = this.tall ? -.30 : 0; b.kF.value = logFade(4.2, 2.4, H) * logFade(260 * um, 900 * um, H); b.lod.value = 2.2 + 3.1 * logFade(1.6, .06, H); b.T.value.set(P.P.value.x, P.P.value.y, 0, off); b.rot.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(this.pivot.rotation).transpose()); { const f = 1 - .45 * logFade(.9, .05, H); b.dim.value.set(f, f, f); }
     P.pass(P.bg, out); this.drawn = []; const J = this.jit;

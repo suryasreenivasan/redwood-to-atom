@@ -20,13 +20,13 @@ export async function parts(s, { w = 1366, h = 768, reps = 7, kids = true } = {}
   W.resize(innerWidth, innerHeight, 1); j.freeze(false); return out;
 }
 /** Two versions on one page, frame by frame in turn, so that whatever else the computer is doing slows both alike. */
-export async function versus(url, { w = 1366, h = 768, n = 60, stops = true, fx } = {}) {
+export async function versus(url, { w = 1366, h = 768, n = 60, stops = true, fx, only } = {}) {
   let f = document.getElementById('other'); if (!f) { f = document.createElement('iframe'); f.id = 'other'; f.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:300px;opacity:.01;pointer-events:none'; f.src = url; document.body.append(f); await new Promise(r => { f.onload = r; }); while (!f.contentDocument.body.dataset.ready) await new Promise(r => setTimeout(r, 300)); }
   const both = [f.contentWindow.journey, window.journey], px = new Uint8Array(4), r1 = x => +x.toFixed(1); both.forEach(j => { j.freeze(true); j.world.resize(w, h, 1); }); if (fx !== undefined) window.journey.world.fx = fx;
   const draw = (j, d) => { const gl = j.world.renderer.getContext(), t = performance.now(); j.world.render(j.sizeOf(d), d * 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
-  const list = stops ? window.journey.stopD : Array.from({ length: n }, (_, i) => i / (n - 1)), out = [];
+  const names = window.journey.STOPS.map(s => s.name).filter((_, i) => !only || only.includes(i)), list = stops ? window.journey.stopD.filter((_, i) => !only || only.includes(i)) : Array.from({ length: n }, (_, i) => i / (n - 1)), out = [];
   for (const d of list) { const t = [[], []]; for (let k = 0; k < (stops ? 9 : 4); k++) both.forEach((j, i) => { const x = draw(j, d); if (k) t[i].push(x); }); out.push(t.map(a => a.sort((x, y) => x - y)[a.length >> 1])); await new Promise(r => setTimeout(r)); }
-  both.forEach(j => j.world.resize(innerWidth, innerHeight, 1)); const mean = i => r1(out.reduce((a, b) => a + b[i], 0) / out.length); return { old: mean(0), now: mean(1), each: stops ? Object.fromEntries(out.map((o, i) => [window.journey.STOPS[i].name, o.map(r1)])) : undefined };
+  both.forEach(j => j.world.resize(innerWidth, innerHeight, 1)); const mean = i => r1(out.reduce((a, b) => a + b[i], 0) / out.length); return { old: mean(0), now: mean(1), each: stops ? Object.fromEntries(out.map((o, i) => [names[i], o.map(r1)])) : undefined };
 }
 /** Where the time goes at each stop: everything; no effects; no lighting (flat colour only); a tiny picture (geometry and calls only). */
 export async function split(sizes, { w = 1366, h = 768, reps = 5 } = {}) {
