@@ -139,6 +139,15 @@ export function patches(geo, material, list, cell, pad = 1.5, tall = 1e9) {
   const m = new Map(), g = new THREE.Group(); for (const e of list) { const a = e.m.elements, k = Math.floor(a[12] / cell) + ',' + Math.floor(a[13] / tall) + ',' + Math.floor(a[14] / cell); m.has(k) ? m.get(k).push(e) : m.set(k, [e]); }
   for (const l of m.values()) { l.sort((a, b) => b.m.elements[14] - a.m.elements[14]); const x = instances(geo, material, l); x.computeBoundingSphere(); x.boundingSphere.radius += pad; x.frustumCulled = true; g.add(x); } return g;
 }
+/** Large levels are built by generators that pause between their parts (`yield 'what comes next'`, or a bare `yield`), so that the page can be painted meanwhile.
+ *  They also yield the promises of `warm` and `settled`, to wait for the graphics card without holding up the page. This does the rest of the work in one go, waiting for nothing. */
+export const whole = parts => { if (!parts.next) return parts; let p; do p = parts.next(); while (!p.done); return p.value; };
+/** Something made once for each renderer. `start` gets its shaders going, `parts` makes it in steps, and calling it makes whatever is still missing at once. */
+export const once = make => {
+  const jobs = new WeakMap(), job = r => { let j = jobs.get(r); if (!j) jobs.set(r, j = { parts: make(r) }); return j; }, get = r => { const j = job(r); return j.made ||= whole(j.parts); };
+  get.start = r => { const j = job(r); if (!j.made) j.first ||= j.parts.next(); };
+  get.parts = function* (r) { const j = job(r); get.start(r); if (!j.made) yield j.first.value; while (!j.made) { const p = j.parts.next(); if (p.done) j.made = p.value; else yield p.value; } return j.made; };
+  return get; };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export function trs(p, q, s) { return new THREE.Matrix4().compose(p, q || new THREE.Quaternion(), typeof s === 'number' ? V(s, s, s) : s || V(1, 1, 1)); }
 export const euler = (x, y, z, o = 'XYZ') => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, o));
@@ -155,21 +164,28 @@ export function tube(points, radius, seg = 60, sides = 10) { // radius: t => r
 }
 export const add = (g, ...o) => { o.forEach(x => g.add(x)); return g; };
 
+/** Start compiling the shaders that `objects` need. The promise is kept when they are ready and the graphics card has caught up: the first use of a shader asks it questions, and it answers only then.
+ *  A hidden page has nobody to keep waiting, and its timers are slow, so there everything is simply done at once. */
+export function warm(renderer, objects) { const s = new THREE.Scene(); objects.forEach(o => s.add(o)); const ready = renderer.compileAsync(s, new THREE.OrthographicCamera()); objects.forEach(o => s.remove(o)); return document.hidden ? null : ready.then(() => settled(renderer)); }
+/** The promise is kept when the graphics card has done all it was asked to do. More work before that would hold up the page. */
+export async function settled(renderer) { const gl = renderer.getContext(), f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); while (f && !document.hidden && !gl.isContextLost() && gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise(r => setTimeout(r, 2)); gl.deleteSync(f); }
 /** Draw objects once into a texture with mipmaps, seen flat from +z. kind: 1 colour (with ao), 2 normal. Alpha is 1 where empty. */
-export function bake(renderer, objects, { w, h, box: [x0, x1, y0, y1], depth = 100, kind = 1, clear = [.2, .28, .12], repeat = false, samples = 4 }) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { samples });
+export const bake = (...a) => whole(baking(...a));
+export function* baking(renderer, objects, { w, h, box: [x0, x1, y0, y1], depth = 100, kind = 1, clear = [.2, .28, .12], repeat = false, samples = 4 }) {
+  yield warm(renderer, objects); const rt = new THREE.WebGLRenderTarget(w, h, { samples });
   const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(x0, x1, y1, y0, 0, depth * 2); cam.position.z = depth; objects.forEach(o => s.add(o));
   const old = renderer.getRenderTarget(), cc = new THREE.Color(), ca = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(cc); s.traverse(o => { const u = o.material?.uniforms; if (u?.uNear) { o.userData.near = u.uNear.value; u.uNear.value = new THREE.Vector2(-2, -1); } });
   G.uBake.value = kind; renderer.autoClear = false; renderer.setRenderTarget(rt); kind === 2 ? renderer.setClearColor(new THREE.Color(.5, .5, 1), 1) : renderer.setClearColor(new THREE.Color(...clear), 1); renderer.clear(); renderer.render(s, cam);
   G.uBake.value = 0; renderer.setClearColor(cc, ca); renderer.autoClear = ac; s.traverse(o => { if (o.userData.near) { o.material.uniforms.uNear.value = o.userData.near; delete o.userData.near; } }); objects.forEach(o => s.remove(o));
   // keep the picture, not the much larger buffers it was drawn with
-  const done = paint(renderer, w, h, 'o=texelFetch(tIn,ivec2(gl_FragCoord.xy),0);', { repeat, head: 'uniform sampler2D tIn;', uniforms: { tIn: { value: rt.texture } } }); rt.dispose(); renderer.setRenderTarget(old); return done;
+  renderer.setRenderTarget(old); yield settled(renderer); const done = yield* painting(renderer, w, h, 'o=texelFetch(tIn,ivec2(gl_FragCoord.xy),0);', { repeat, head: 'uniform sampler2D tIn;', uniforms: { tIn: { value: rt.texture } } }); rt.dispose(); return done;
 }
 /** A flat pattern computed per pixel, baked into a (tiling) texture. `frag` sets vec4 o from vec2 uv. */
-export function paint(renderer, w, h, frag, { repeat = true, head = '', uniforms = {}, exact = false } = {}) {
+export const paint = (...a) => whole(painting(...a));
+export function* painting(renderer, w, h, frag, { repeat = true, head = '', uniforms = {}, exact = false } = {}) {
   const rt = new THREE.WebGLRenderTarget(w, h, exact ? { depthBuffer: false, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter } : { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapS: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping, wrapT: repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping });
   const s = new THREE.Scene(), m = new THREE.ShaderMaterial({ uniforms: { tRnd: G.tRnd, ...uniforms }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `${NOISE} varying vec2 vUv; ${head} void main(){ vec2 uv=vUv; vec4 o=vec4(0.); ${frag} gl_FragColor=o; }` });
-  s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old); m.dispose(); rt.texture.renderTarget = rt; return rt.texture;
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); yield warm(renderer, [quad]); s.add(quad); const old = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(old); m.dispose(); rt.texture.renderTarget = rt; return rt.texture;
 }
 /** Noise that repeats, for tiling textures. */
 export const TILE = /* glsl */`

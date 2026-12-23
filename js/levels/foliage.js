@@ -1,6 +1,6 @@
 // The shoot (unit: millimetre) and the branch that carries it (unit: metre). Everything green above the needle is made
 // from the same needles: they are drawn into textures of single shoots, and those shoots grow into the boughs of the forest.
-import { THREE, V, env, mat, instances, patches, trs, euler, frame, rod, tube, add, bake, paint, TILE, spheres } from '../gfx.js';
+import { THREE, V, env, mat, instances, patches, trs, euler, frame, rod, tube, add, baking, painting, once, warm, TILE, spheres } from '../gfx.js';
 import { rng, clamp } from '../scale.js';
 
 export const NEEDLE = { L: 19, W: 2.1, u0: .5, v0: .46 };     // hero needle: 19 x 2.1 mm; target inside one stomatal band
@@ -61,14 +61,13 @@ export const FOLIAGE_ENV = { uExp: 1.12, uSky: [.42, .54, .48], uGround: [.10, .
 const TWIG_FRAG = 'float k=vn3(vPos*vec3(420.,420.,420.)); col=mix(vec3(.30,.17,.085),vec3(.44,.27,.13),k); col=mix(col,vec3(.24,.30,.10),smoothstep(.0022,.0012,vData.g)*.7); rough=.7;';
 
 // ---- textures, drawn once -------------------------------------------------------------------------------------------
-const cache = new WeakMap(), once = (r, k, f) => { let c = cache.get(r); if (!c) cache.set(r, c = {}); return c[k] ||= f(); };
 const BOX = { x0: -60, w: 136, h: 68 };             // the piece of a flat shoot that one tile shows, mm
 /** Four different shoots, seen from below (left half) and from above (right half). */
-export const shootAtlas = r => once(r, 'shoot', () => {
+export const shootAtlas = once(function* (r) {
   const e = env(FOLIAGE_ENV), leafy = mat(e, { plain: true, head: 'uniform float uDetail;', uniforms: { uDetail: { value: 0 } }, frag: NEEDLE_FRAG }), wood = mat(e, { plain: true, frag: 'col=mix(vec3(.33,.37,.12),vec3(.40,.27,.12),smoothstep(.5,-.1,vUv.x));' }), all = [];
   for (let k = 0; k < 4; k++) { const { geo, stem } = shootGeometry(6, 6, 40 + k * 7, { flat: true, hero: false }), st = tube(stem, t => 1.0 - .6 * t, 40, 6);
     for (const up of [0, 1]) { const q = euler(up * Math.PI, 0, 0), at = trs(V(up * BOX.w, (k + .5) * BOX.h, 0), q); all.push(instances(geo, leafy, [{ m: at, d: [1, 1, 1, k * .23] }]), instances(st, wood, [{ m: at }])); } }
-  const o = { w: 1024, h: 1024, box: [BOX.x0, BOX.x0 + 2 * BOX.w, 0, 4 * BOX.h], depth: 60 }; return { c: bake(r, all, { ...o, kind: 1, clear: [.24, .36, .16] }), n: bake(r, all, { ...o, kind: 2 }) };
+  const o = { w: 1024, h: 1024, box: [BOX.x0, BOX.x0 + 2 * BOX.w, 0, 4 * BOX.h], depth: 60 }; const c = yield* baking(r, all, { ...o, kind: 1, clear: [.24, .36, .16] }); yield; return { c, n: yield* baking(r, all, { ...o, kind: 2 }) };
 });
 const cardGeo = (() => { let g; return () => { if (g) return g; g = new THREE.PlaneGeometry(BOX.w, BOX.h, 3, 1); g.translate(BOX.x0 + BOX.w / 2, 0, 0); return g; }; })();
 /** Foliage read from an atlas: softened edges that keep their coverage far away, relief from the baked normals. */
@@ -76,7 +75,7 @@ const LEAFCARD = (tile, size, tufts = '') => /* glsl */`
  vec2 q=${tile}; vec4 t=texture2D(tC,q); t.a=1.-t.a; float lod=clamp(log2(max(length(fwidth(q))*${size},1.))/5.,0.,1.),th=mix(.45,.33,lod),w=fwidth(t.a)*.7+.04; ${tufts} alpha=smoothstep(th-w,th+w,t.a); if(alpha<max(.05,uMinA)) discard;
  vec3 nt=texture2D(tN,q).xyz*2.-1.; nt.xy*=1.15; nt.z=max(nt.z,.15); vec3 T=normalize(vT-n*dot(vT,n)); n=normalize(T*nt.x+cross(n,T)*nt.y+n*nt.z); col=t.rgb*vData.rgb; trans=.45; tint=vec3(1.08,1.02,.55); `;
 const CARD = { vhead: 'varying vec3 vT;', head: 'uniform sampler2D tC,tN; varying vec3 vT;', alphaToCoverage: true };
-export const shootMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = shootAtlas(r); return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
+export const shootMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = r ? shootAtlas(r) : { c: null, n: null }; return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
   vert: 'vT=mat3(modelViewMatrix)*instanceMatrix[0].xyz; float cu=(fract(aData.w*7.)-.35)*.0032; p.z-=cu*p.x*p.x+.004*p.y*p.y; p.y-=(fract(aData.w*13.)-.5)*.0022*p.x*p.x; ' + vert,
   frag: LEAFCARD('vec2((vUv.x*.99+.005+(front?0.:1.))*.5,(floor(vData.a*3.999)+(front?vUv.y:1.-vUv.y)*.98+.01)*.25)', '1024.') + (o.after || '') + 'rough=front?.65:.5; spec=.18*(1.-.8*lod); ' + frag }); };
 
@@ -110,15 +109,16 @@ export class Spray {
 }
 /** Four boughs, 4.2 m long: two spread flat and seen from above, two hanging and seen from the side. */
 export const BOUGH = { w: 4.2, h: 2.1 };
-export const boughAtlas = r => once(r, 'bough', () => {
+export const boughAtlas = once(function* (r) {
   const e = env(FOLIAGE_ENV), { w, h } = BOUGH, all = [], rnd = rng(91), wood = new THREE.CylinderGeometry(.8, 1, 1, 6);
   for (let k = 0; k < 4; k++) { const flat = k < 2, s = new Spray(rnd), ox = (k % 2) * w, oy = flat ? h * 1.5 : h * .5 + .78, up = flat ? V(0, 0, 1) : V(0, .55, .8).normalize(), sag = flat ? V(0, 0, -1) : V(0, -1, 0);
     const pts = [0, .25, .5, .75, 1].map(t => V(ox + .03 + t * w * .80, oy + (flat ? (rnd() - .5) * .3 * t : .10 * Math.sin(t * 3) - .42 * t * t), 0)), c = new THREE.CatmullRomCurve3(pts);
     s.limb(c, w * .80, up, flat ? { gap: .085, reach: 1.0, from: .1, droop: .12, sag } : { gap: .085, reach: 1.1, from: .06, droop: .3, down: .8, sag });
     if (!flat) s.limb(c, w * .80, V(0, .4, -.9).normalize(), { gap: .16, reach: 1.0, from: .1, droop: .3, down: 1, sag });
     const lim = 1.02 * h / 2, cy = flat ? oy : h * .5; const inside = x => { const p = V().setFromMatrixPosition(x.m); return Math.abs(p.y - cy) < lim - .05 && p.x > ox && p.x < ox + w - .06; };
-    all.push(instances(cardGeo(), shootMaterial(e, r, { plain: true, after: 'ao*=.42+.58*smoothstep(-.22,.10,vPos.z);' }), s.shoots.filter(inside)), instances(wood, mat(e, { plain: true, frag: TWIG_FRAG }), s.twigs.filter(inside)), new THREE.Mesh(tube(pts, t => .034 * (1 - t) + .004, 40, 7), mat(e, { plain: true, frag: 'col=mix(vec3(.16,.10,.07),vec3(.36,.25,.18),vn3(vPos*30.));' }))); }
-  const o = { w: 2048, h: 1024, box: [0, 2 * w, 0, 2 * h], depth: 4 }; return { c: bake(r, all, { ...o, kind: 1, clear: [.12, .20, .07] }), n: bake(r, all, { ...o, kind: 2 }) };
+    all.push(instances(cardGeo(), shootMaterial(e, null, { plain: true, after: 'ao*=.42+.58*smoothstep(-.22,.10,vPos.z);' }), s.shoots.filter(inside)), instances(wood, mat(e, { plain: true, frag: TWIG_FRAG }), s.twigs.filter(inside)), new THREE.Mesh(tube(pts, t => .034 * (1 - t) + .004, 40, 7), mat(e, { plain: true, frag: 'col=mix(vec3(.16,.10,.07),vec3(.36,.25,.18),vn3(vPos*30.));' }))); }
+  yield warm(r, all); { const a = yield* shootAtlas.parts(r); for (const { material: { uniforms: u } } of all) if (u.tC) { u.tC.value = a.c; u.tN.value = a.n; } }
+  const o = { w: 2048, h: 1024, box: [0, 2 * w, 0, 2 * h], depth: 4 }; const c = yield* baking(r, all, { ...o, kind: 1, clear: [.12, .20, .07] }); yield; return { c, n: yield* baking(r, all, { ...o, kind: 2 }) };
 });
 /** Far away the needles blur into one smooth green, so the tufts they grow in, half a metre to a metre across, are put back: light ones and dark gaps. */
 const TUFTS = 'float tuft=.56*vn3(vPos*vec3(1.05,1.5,1.05)+vData.a*17.)+.44*vn3(vPos*vec3(2.7,3.6,2.7)+vData.a*31.); t.a+=((tuft-.5)*1.7-.10)*lod*smoothstep(.02,.3,t.a);';
@@ -128,15 +128,15 @@ export const boughMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { co
   frag: LEAFCARD('vec2((floor(fract(vData.a*9.)*1.999)+vUv.x*.99+.005)*.5,(step(vData.a,.5)+vUv.y*.98+.01)*.5)', '2048.', TUFTS) + 'col=t.rgb*mix(1.,.34+1.22*tuft,.45+.55*lod); col*=mix(vec3(1.),mix(vec3(.90,.98,1.04),vec3(1.12,1.04,.80),tuft),lod); n=normalize(n+uUp*(tuft-.42)*1.1*lod); col*=vData.r*mix(vec3(.92,1.,1.02),vec3(1.10,1.02,.72),vData.g); if(!front&&vData.a<=.5) col=mix(col,vec3(dot(col,vec3(.33)))*vec3(.94,1.20,.98),.14)*.84; rough=.7; spec=.12; ' + frag }); };
 
 /** Bark: rgb = slope across, slope up, height; a = weathering. One tile is about 1.7 m around and 6.4 m tall. */
-export const barkTexture = r => once(r, 'bark', () => {
+export const barkTexture = once(function* (r) {
   // Long plates that lock into each other: cells ten times taller than wide, with fibres running up them.
   const H = `vec3 pl(vec2 p,vec2 per,float s){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int k=0;k<15;k++){ vec2 g=vec2(k%5-2,k/5-1),q=mod(i+g,per),o=h22(q+s); vec2 r=g+o-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=h21(q+s+3.); } else b=min(b,d); } return vec3(sqrt(b)-sqrt(a),id,sqrt(a)); }
   vec4 all_(vec2 u){ u=fract(u); vec2 w=u; w.x+=.022*(tn(u*vec2(4.,3.),vec2(4.,3.))-.5)+.012*(tn(u*vec2(14.,16.),vec2(14.,16.))-.5)+.0030*(tn(u*vec2(40.,70.),vec2(40.,70.))-.5);
    vec3 A=pl(w*vec2(15.,3.),vec2(15.,3.),0.),B=pl(w*vec2(41.,9.),vec2(41.,9.),9.); float f=tn(w*vec2(190.,7.),vec2(190.,7.)),f2=tn(w*vec2(430.,26.),vec2(430.,26.)),f3=tn(w*vec2(86.,5.),vec2(86.,5.)),cr=tn(u*vec2(33.,75.),vec2(33.,75.));
    float wd=mix(.10,.30,tn(u*vec2(9.,5.)+3.,vec2(9.,5.))),str_=.26*(f3-.5)+.20*(f-.5)+.10*(f2-.5)+.06*(cr-.5),a=smoothstep(-.10,wd+.14,A.x+str_),b=smoothstep(-.10,.34,B.x+1.1*str_); float h=.10+a*(.30+.08*A.y)+a*b*.20+(.6+.4*a)*(.15*f+.12*f2+.10*f3); return vec4(h,A.y,B.y,f); }`;
   // first the heights, then slopes read off them
-  const raw = paint(r, 1024, 2048, 'o=all_(uv);', { head: TILE + H, exact: true });
-  const out = paint(r, 1024, 2048, 'ivec2 i=ivec2(gl_FragCoord.xy),S=ivec2(1024,2048); vec4 c=texelFetch(tIn,i,0); float x0=texelFetch(tIn,(i+S-ivec2(1,0))%S,0).x,x1=texelFetch(tIn,(i+ivec2(1,0))%S,0).x,y0=texelFetch(tIn,(i+S-ivec2(0,1))%S,0).x,y1=texelFetch(tIn,(i+ivec2(0,1))%S,0).x; o=vec4(.5+(x0-x1)*3.,.5+(y0-y1)*3.,c.x,.40*tn(uv*vec2(6.,5.)+2.,vec2(6.,5.))+.25*c.y+.15*c.z+.20*c.w);', { head: TILE + 'uniform sampler2D tIn;', uniforms: { tIn: { value: raw } } });
+  const raw = yield* painting(r, 1024, 2048, 'o=all_(uv);', { head: TILE + H, exact: true });
+  yield; const out = yield* painting(r, 1024, 2048, 'ivec2 i=ivec2(gl_FragCoord.xy),S=ivec2(1024,2048); vec4 c=texelFetch(tIn,i,0); float x0=texelFetch(tIn,(i+S-ivec2(1,0))%S,0).x,x1=texelFetch(tIn,(i+ivec2(1,0))%S,0).x,y0=texelFetch(tIn,(i+S-ivec2(0,1))%S,0).x,y1=texelFetch(tIn,(i+ivec2(0,1))%S,0).x; o=vec4(.5+(x0-x1)*3.,.5+(y0-y1)*3.,c.x,.40*tn(uv*vec2(6.,5.)+2.,vec2(6.,5.))+.25*c.y+.15*c.z+.20*c.w);', { head: TILE + 'uniform sampler2D tIn;', uniforms: { tIn: { value: raw } } });
   raw.renderTarget?.dispose(); return out;
 });
 export const TRUNK = { x: -4.4, z: -4.6, r: 1.35 };       // the hero tree at the height of the branch, metres
@@ -156,7 +156,7 @@ export const bark = (centre, k = 1, close = false) => /* glsl */`
 /** The bough the hero shoot belongs to (metres). The branch and shoot levels both draw it, so nothing changes as one fades into the other. */
 const LIMB = () => [V(TRUNK.x, -.35, TRUNK.z), V(-2.95, .28, -4.15), V(-1.75, .52, -2.2), V(-.72, .36, -.62), V(-.10, .19, -.30), V(.42, -.12, -.20), V(.95, -.72, -.16)];
 const limbR = t => .075 * (1 - t) ** 1.2 + .004 + .085 * Math.exp(-(((t - .165) / .028) ** 2)) + (t < .165 ? .085 * (1 - Math.exp(-(((t - .165) / .028) ** 2))) : 0); // swollen where it leaves the trunk
-export const heroBough = r0 => once(r0, 'hero', () => {
+export const heroBough = once(() => {
   const r = rng(21), S = new Spray(r), hero = shootGeometry(1, 1).stem[0].clone().multiplyScalar(1e-3), main = new THREE.CatmullRomCurve3(LIMB());
   // keep the space in front of the hero shoot clear, all the way back to the camera
   const keep = (p, d, L) => { for (const t of [0, .3, .65, 1]) { const x = p.x + d.x * L * t, y = p.y + d.y * L * t, z = p.z + d.z * L * t; if (z > -.035 && Math.hypot(x, y) < .085 + .34 * Math.max(0, z)) return false; } return true; };
@@ -173,15 +173,18 @@ const LIMBWOOD = u => `vec3 pm=vPos*${u}; float k=fbm3(pm*vec3(26.,60.,26.)),f=v
 const stalk = e => mat(e, { frag: 'col=mix(vec3(.24,.33,.10),vec3(.46,.30,.13),smoothstep(.62,.05,vUv.x)); rough=.6;' });
 const leafy = (e, detail, frag = '') => mat(e, { head: 'uniform float uDetail;', uniforms: { uDetail: { value: detail } }, frag: NEEDLE_FRAG + 'col*=vData.rgb;' + frag });
 
-export function buildShoot(quality, renderer) {                       // unit: mm
+export function* buildShoot(quality, renderer) {                       // unit: mm
   const g = new THREE.Group(), e = env(FOLIAGE_ENV); g.userData.env = e;
   const { geo, stem } = shootGeometry(18, 10), r = rng(5), S = heroBough(renderer), mm = s => ({ m: s.m.clone().premultiply(new THREE.Matrix4().makeScale(1e3, 1e3, 1e3)), d: s.d });
   add(g, instances(geo, leafy(e, 1), [{ m: new THREE.Matrix4(), d: [1, 1, 1, .37] }]));
   const wood = mat(e, { frag: `float k=fbm3(vPos*vec3(1.4)),l=vn2(vec2(vUv.x*70.,vUv.y*7.)); col=mix(vec3(.24,.33,.10),vec3(.46,.30,.13),smoothstep(.62,.05,vUv.x+(k-.5)*.5)); col*=.72+.45*l; n=bump(n,k*.22+l*.14); rough=.6; ao*=.75;` });
   add(g, instances(tube(stem, t => 1.05 - .65 * t, 90, 12), wood, [{ m: new THREE.Matrix4() }]));
+  yield;
   const near = S.shoots.filter(s => s.p.length() < .17), far = S.shoots.filter(s => s.p.length() >= .17 && s.p.length() < 1.3), low = shootGeometry(10, 6, 11, { flat: true, hero: false });
   add(g, patches(low.geo, leafy(e, .5), near.map(mm), 90, 120, 90), instances(tube(low.stem, t => 1.0 - .6 * t, 40, 7), stalk(e), near.map(mm)), patches(cardGeo(), shootMaterial(e, renderer), far.map(mm), 260, 130, 260));
+  yield;
   add(g, new THREE.Mesh(twigTubes(S.curves.filter(c => c.p.length() < .6), 1e3), mat(e, { frag: WOOD('.001') })), new THREE.Mesh(tube(LIMB().map(p => p.multiplyScalar(1e3)), t => limbR(t) * 1e3, 400, 16), mat(e, { frag: LIMBWOOD('.001') })));
+  yield;
   add(g, drops(e, geo, r, 210));
   return g;
 }
@@ -194,16 +197,20 @@ function drops(e, geo, r, count) {
   m.userData.noShadow = true; return m;
 }
 
-export function buildBranch(quality, renderer) {                      // unit: m
+export function* buildBranch(quality, renderer) {                     // unit: m
+  heroBough(renderer); yield;
   const g = new THREE.Group(), e = env({ ...FOLIAGE_ENV, uHaze: .012 }); g.userData.env = e;
   const { geo, stem } = shootGeometry(5, 4), r = rng(22), woody = new THREE.CylinderGeometry(.8, 1, 1, 5, 1, true), S = heroBough(renderer), one = [{ m: trs(V(), null, 1e-3), d: [1, 1, 1, .37] }];
   // other limbs of the same tree, above, below and behind
   const wood = [], more = new Spray(rng(23)); for (const [y, az, L, dr] of [[2.6, .15, 4.6, .24], [3.4, .75, 4.2, .2], [1.7, 1.35, 3.6, .3], [-1.9, .55, 4.4, .3], [-2.9, 1.2, 4.0, .28], [-1.3, -.35, 3.2, .3], [-3.8, .2, 4.6, .3], [4.6, .4, 4.4, .2], [1.2, 2.2, 3.2, .3], [-.6, 2.7, 3.4, .3]]) {
     const dir = V(Math.cos(az), 0, -Math.sin(az)), a = V(TRUNK.x, y, TRUNK.z).addScaledVector(dir, 1.0), pts = [0, .25, .5, .75, 1].map(t => a.clone().addScaledVector(dir, t * L).add(V((r() - .5) * .3 * t, .25 * Math.sin(t * 3) - dr * L * t * t, (r() - .5) * .3 * t))), c = new THREE.CatmullRomCurve3(pts);
     more.limb(c, L, V(-dir.x * .2, 1, -dir.z * .2).normalize(), { gap: .085, reach: .9, from: .16, droop: .4, down: .5, keep: p => p.z < .3 && Math.hypot(p.x, p.y) > .9 }); wood.push(tube(pts, t => .062 * (1 - t) ** 1.1 + .005, 60, 8)); }
+  yield;
   const close = .30, near = S.shoots.filter(s => s.p.length() < close), far = [...S.shoots.filter(s => s.p.length() >= close), ...more.shoots], low = shootGeometry(4, 4, 11, { flat: true, hero: false });
   const green = leafy(e, 0), tip = stalk(e), cards = shootMaterial(e, renderer, { frag: 'ao*=mix(1.,.55,smoothstep(-.6,-4.,vPos.z));' });
+  yield;
   add(g, instances(geo, green, one), patches(low.geo, green, near, .12, .13, .12), patches(cardGeo(), cards, far.filter(s => s.p.length() < 1.6), .4, .13, .4), patches(cardGeo(), cards, far.filter(s => s.p.length() >= 1.6), 1.6, .13, 1.6));
+  yield;
   add(g, patches(woody, mat(e, { frag: TWIG_FRAG }), more.twigs, 1.6, .2, 1.6), new THREE.Mesh(twigTubes(S.curves, 1), mat(e, { frag: WOOD('1.') })), patches(tube(low.stem, t => 1.0 - .6 * t, 12, 5), tip, near, .12, .13, .12), instances(tube(stem, t => 1.05 - .65 * t, 40, 7), tip, one));
   const limbMat = mat(e, { frag: LIMBWOOD('1.') }); add(g, new THREE.Mesh(tube(LIMB(), limbR, 160, 14), limbMat), ...wood.map(w => new THREE.Mesh(w, limbMat)));
   const trunk = new THREE.CylinderGeometry(TRUNK.r * .96, TRUNK.r * 1.04, 16, 96, 40, true); trunk.translate(TRUNK.x, 0, TRUNK.z);

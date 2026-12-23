@@ -6,15 +6,60 @@
 <title>Redwood to Atom</title>
 <meta name="description" content="One continuous zoom from a coast redwood forest to a single magnesium atom, with a scale bar that is always right.">
 <meta name="theme-color" content="#0d1612">
+<meta property="og:title" content="Redwood to Atom">
+<meta property="og:description" content="One continuous zoom from a coast redwood forest to a single magnesium atom, with a scale bar that is always right.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://suryasreenivasan.github.io/redwood-to-atom/">
+<meta property="og:image" content="https://suryasreenivasan.github.io/redwood-to-atom/docs/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A misty redwood forest with a 20 m scale bar and a list of stops from Forest to Magnesium">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23142119'/%3E%3Ccircle cx='16' cy='16' r='10.5' fill='none' stroke='%237fae5c' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='5.5' fill='none' stroke='%23b8d68f' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23eaf6d2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<script>
+// The loading screen. It is kept apart from the modules, so that it can still say what is wrong when they do not arrive.
+window.loading = (() => {
+  const $ = id => document.getElementById(id), FILES = 14, STEPS = 15, seen = new Set(); let done = 0, over = false, failed = false;
+  const show = () => { const p = Math.min(100, Math.round(done / (FILES + STEPS) * 100)); if (!$('bar0')) return; $('bar0').setAttribute('aria-valuenow', p); $('bar0').firstElementChild.style.width = p + '%'; };
+  const say = t => { $('say').textContent = t; };
+  const WHY = {
+    files: ['Part of the page did not arrive', 'Check your connection, then try again.'],
+    webgl: ['This page needs WebGL', 'This browser has turned it off or does not support it. Turning on hardware acceleration in the browser’s settings may help.'],
+    lost: ['The graphics card stopped drawing', 'This can happen when memory runs low. Closing other tabs or programs may help.'],
+    broke: ['The forest could not be grown', 'Something went wrong while the scene was being built.'] };
+  document.addEventListener('load', e => { if (e.target.rel === 'modulepreload' && !seen.has(e.target)) { seen.add(e.target); done = Math.max(done, seen.size); show(); } }, true); // one step for each file that is here
+  document.addEventListener('readystatechange', () => { if (!over) { show(); say('Growing the forest. This can take a little while.'); } }, { once: true });
+  return {
+    /** `n` steps of the building are finished; `next` is what comes now. */
+    step(n, next) { done = FILES + n; show(); if (next) $('now').textContent = next; },
+    finish() { if (over) return; over = true; done = FILES + STEPS; show(); $('wait').classList.add('gone'); say('The forest is ready.'); },
+    fail(why) { if (failed) return; over = failed = true; const [a, b] = WHY[why]; $('grow').textContent = a; $('now').textContent = b; $('wait').className = 'failed'; for (const x of document.body.children) if (x !== $('wait') && x !== $('say')) x.inert = true; say(a + '. ' + b); $('again').focus(); }
+  };
+})();
+</script>
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/stops.js">
+<link rel="modulepreload" href="js/scale.js">
+<link rel="modulepreload" href="js/gfx.js">
+<link rel="modulepreload" href="js/post.js">
+<link rel="modulepreload" href="js/levels/forest.js">
+<link rel="modulepreload" href="js/levels/foliage.js">
+<link rel="modulepreload" href="js/levels/leaf.js">
+<link rel="modulepreload" href="js/levels/cell.js">
+<link rel="modulepreload" href="js/levels/membrane.js">
+<link rel="modulepreload" href="js/chlorophyll.js">
+<link rel="modulepreload" href="vendor/three/three.module.js">
+<link rel="modulepreload" href="vendor/three/three.core.js">
 </head>
 <body>
 <canvas id="view" tabindex="0" role="img" aria-label="Zoomable scene, from a redwood forest down to an atom"></canvas>
 <div id="shade" aria-hidden="true"></div>
-<header><h1>Redwood to Atom</h1></header>
+<header><h1>Redwood to Atom</h1><a href="https://suryasreenivasan.github.io/">More projects</a></header>
 <main id="card">
   <h2 id="title"></h2>
+  <button id="more" aria-expanded="false" aria-controls="text note">Details</button>
   <p id="text"></p>
   <p id="note"></p>
 </main>
@@ -31,7 +76,14 @@
   <button id="play"><span>Play the whole journey</span></button>
   <button id="in" aria-label="Zoom in">+</button>
 </div>
-<div id="wait" role="status">Growing the forest…</div>
-<script type="module" src="js/main.js"></script>
+<div id="wait">
+  <p id="grow">Growing the forest…</p>
+  <div id="bar0" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <p id="now">Fetching the parts</p>
+  <button id="again" onclick="location.reload()">Try again</button>
+  <noscript><style>#grow,#bar0,#now{display:none}</style><p>This page draws everything with JavaScript, which is turned off here.</p></noscript>
+</div>
+<p id="say" role="status"></p>
+<script type="module" src="js/main.js" onerror="loading.fail('files')"></script>
 </body>
 </html>

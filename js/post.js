@@ -49,6 +49,8 @@ export class Post {
      vec3 soft(vec2 q){ vec2 r=vec2(1024.,512.)/exp2(lod),e=.75/r; vec3 c=vec3(0.); for(int i=0;i<9;i++) c+=textureLod(tF,q+vec2(float(i%3)-1.,float(i/3)-1.)*e,lod).rgb*(i==4?.24:(i&1)==0?.075:.115); return c; }
      void main(){ vec3 c=backdrop(vUv); if(kF>0.){ vec3 d=rot*vec3((vUv*2.-1.+vec2(0.,T.w))*T.xy,-1.); vec2 q=d.xy/-d.z/vec2(${BAKE_X},${BAKE_Y})*.5+.5; c=mix(c,soft(q)*dim,kF); } vec2 q=vUv-.5; c*=1.-.40*dot(q,q); c+=(ign(gl_FragCoord.xy)-.5)/255.; gl_FragColor=vec4(c,1.); }`, this.bgU);
   }
+  /** Start compiling the shaders of all effects. */
+  warm() { return Promise.all([this.bg, this.ao, this.bl, this.df, this.sh, this.co].map(s => this.r.compileAsync(s, this.flat))); }
   /** Targets for refining a still picture: the first picture, one pass, and the running average (kept as squares, so bright spots of blur stay bright). */
   hold() {
     if (this.sum?.width === this.w && this.sum.height === this.h) return; this.drop(); const o = { depthBuffer: false, minFilter: THREE.LinearFilter }, make = x => new THREE.WebGLRenderTarget(this.w, this.h, { ...o, ...x });

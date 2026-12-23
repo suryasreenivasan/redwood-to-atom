@@ -1,6 +1,6 @@
 // Nested levels around one fixed point. Every level is modelled with its origin on the same target atom, so zooming is
 // only a change of scale about the origin: the camera never moves far from (0, 0, 0) and nothing can jitter.
-import { THREE, G, V, prime } from './gfx.js';
+import { THREE, G, V, prime, whole, settled } from './gfx.js';
 import { CAM, FOV, viewHeight, logFade, smooth, track } from './scale.js';
 import { Post, BAKE_TX, BAKE_TY } from './post.js';
 import { buildForest } from './levels/forest.js';
@@ -52,24 +52,31 @@ export class World {
   }
   resize(w, h, ratio) { this.w = w; this.h = h; this.aspect = w / h; this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false); const pw = Math.floor(w * ratio), ph = Math.floor(h * ratio); this.post.size(pw, ph); this.camera.aspect = this.aspect; this.tall = this.aspect < .8; if (this.tall) this.camera.setViewOffset(w, h, 0, h * .15, w, h); else this.camera.clearViewOffset(); /* portrait: keep the subject above the text */ this.camera.updateProjectionMatrix(); this.pw = pw; this.ph = ph; this.lens(ph, this.aspect); }
   lens(ph, aspect) { G.uPx.value = 1 / ph; G.uAsp.value = aspect; }
-  /** Build a level. All its shaders start compiling at once; `settle` then draws its shadow maps, which needs them finished. */
-  begin(l) { if (l.group) return; const r = this.renderer, old = r.getRenderTarget(); l.group = l.build(this.quality, r); this.pivot.add(l.group); const seen = this.levels.map(x => x.group?.visible); for (const x of this.levels) if (x.group) x.group.visible = x === l; r.setRenderTarget(this.rt); r.compile(this.scene, this.camera); r.setRenderTarget(old); this.levels.forEach((x, i) => { if (x.group) x.group.visible = !!seen[i] && x !== l; }); }
-  settle(l) { if (l.ready) return; l.ready = true; if (l.shade) this.shadows(l); if (l.id === 'forest') this.surroundings(l); }
-  ensure(l) { this.begin(l); this.settle(l); return l.group; }
-  /** Build a level ahead of time without holding up the page while its shaders compile. */
-  async ahead(l) { this.begin(l); const seen = l.group.visible; l.group.visible = true; const wait = this.renderer.compileAsync(this.scene, this.camera); l.group.visible = seen; await wait; this.settle(l); }
-  /** The light never moves, so its two shadow maps are drawn once, when the level is built. */
-  shadows(l) {
-    const g = l.group, e = g.userData.env, r = this.renderer, L = V(...l.sun).normalize(), keep = [this.pivot.rotation.clone(), e.uNear.value, e.uScale.value, r.getRenderTarget()], hidden = []; e.uShOn.value = 0;
-    this.pivot.rotation.set(0, 0, 0); g.scale.setScalar(1); e.uScale.value = 1; e.uNear.value = new THREE.Vector2(-2, -1); G.uMinA.value = .5; if (l.open) l.open(g); for (const x of this.levels) if (x.group) x.group.visible = false; g.visible = true;
+  /** Put a freshly built level in the scene. All its shaders start compiling at once; `finish` then draws its shadow maps, which needs them. */
+  adopt(l, group) { const r = this.renderer, old = r.getRenderTarget(); l.group = group; this.pivot.add(l.group); const seen = this.levels.map(x => x.group?.visible); for (const x of this.levels) if (x.group) x.group.visible = x === l; r.setRenderTarget(this.rt); r.compile(this.scene, this.camera); r.setRenderTarget(old); this.levels.forEach((x, i) => { if (x.group) x.group.visible = !!seen[i] && x !== l; }); }
+  *finish(l) { for (let i = 0; l.shade && i < 2; i++) { yield 'Light and shadow'; this.shadow(l, i); yield settled(this.renderer); } if (l.id === 'forest') { yield 'The view into the distance'; this.surroundings(l); yield settled(this.renderer); } l.ready = true; }
+  /** A level that is wanted now: whatever is still missing is done in one go. */
+  ensure(l) { if (!l.group) this.adopt(l, whole(l.parts ||= l.build(this.quality, this.renderer))); if (!l.ready) whole(l.rest ||= this.finish(l)); return l.group; }
+  /** Build a level ahead of time, in steps. `pause` is told what comes next and awaited before it. If the level is wanted meanwhile, `ensure` does the rest and this stops. */
+  async ahead(l, pause) {
+    this.effects ||= this.post.warm(); l.parts ||= l.build(this.quality, this.renderer);
+    while (!l.group) { const p = l.parts.next?.() ?? { done: true, value: l.parts }; if (p.done) this.adopt(l, p.value); else if (p.value?.then) await p.value; else await pause(p.value); }
+    if (l.ready) return; await pause('Colours and surfaces'); if (l.ready) return;
+    const seen = l.group.visible; l.group.visible = true; const wait = this.renderer.compileAsync(this.scene, this.camera); l.group.visible = seen; if (!document.hidden) { await wait; await this.effects; await settled(this.renderer); }
+    for (const p of [...this.renderer.info.programs]) { p.getUniforms(); await pause(); if (l.ready) return; }   // the first look at each finished shader takes a moment
+    l.rest ||= this.finish(l); while (!l.ready) { const p = l.rest.next(); if (p.value?.then) await p.value; else if (!p.done) await pause(p.value); }
+  }
+  /** The light never moves, so its two shadow maps, one near and one wide, are drawn once, when the level is built. */
+  shadow(l, i) {
+    const g = l.group, e = g.userData.env, r = this.renderer, L = V(...l.sun).normalize(), half = l.shade[i], keep = [this.pivot.rotation.clone(), e.uNear.value, e.uScale.value, r.getRenderTarget()], hidden = []; e.uShOn.value = 0;
+    this.pivot.rotation.set(0, 0, 0); g.scale.setScalar(1); e.uScale.value = 1; e.uNear.value = new THREE.Vector2(-2, -1); G.uMinA.value = .5; if (l.open) l.open(g); const seen = this.levels.map(x => x.group?.visible); for (const x of this.levels) if (x.group) x.group.visible = false; g.visible = true;
     g.traverse(o => { if (o.material?.transparent || o.userData.noShadow) { hidden.push(o); o.visible = false; } });
-    l.shade.forEach((half, i) => {
-      const size = i && l.wide ? 2048 : 1024, t = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter;
-      const rt = new THREE.WebGLRenderTarget(size, size, { depthTexture: t, format: THREE.RedFormat }), deep = l.shade[1] * 1.6, cam = new THREE.OrthographicCamera(-half, half, half, -half, 0, deep * 2); cam.position.copy(L).multiplyScalar(deep); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); this.pivot.updateMatrixWorld(true);
-      r.setRenderTarget(rt); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
-      const m = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - .0006, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse).multiply(g.matrixWorld);
-      e[i ? 'uShB' : 'uShA'].value.copy(m); e[i ? 'tShB' : 'tShA'].value = t; e.uShT.value.setComponent(i, 2 * half / size); if (i) { l.map = t; l.mapM = m; } });
-    e.uShOn.value = 1; hidden.forEach(o => { o.visible = true; }); g.visible = false; this.pivot.rotation.copy(keep[0]); e.uNear.value = keep[1]; e.uScale.value = keep[2]; G.uMinA.value = .004; r.setRenderTarget(keep[3]);
+    const size = i && l.wide ? 2048 : 1024, t = new THREE.DepthTexture(size, size, THREE.UnsignedShortType); t.compareFunction = THREE.LessEqualCompare; t.minFilter = t.magFilter = THREE.LinearFilter;
+    const rt = new THREE.WebGLRenderTarget(size, size, { depthTexture: t, format: THREE.RedFormat }), deep = l.shade[1] * 1.6, cam = new THREE.OrthographicCamera(-half, half, half, -half, 0, deep * 2); cam.position.copy(L).multiplyScalar(deep); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); this.pivot.updateMatrixWorld(true);
+    r.setRenderTarget(rt); r.setClearColor(0, 1); r.clear(); r.render(this.scene, cam);
+    const m = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5 - .0006, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse).multiply(g.matrixWorld);
+    e[i ? 'uShB' : 'uShA'].value.copy(m); e[i ? 'tShB' : 'tShA'].value = t; e.uShT.value.setComponent(i, 2 * half / size); if (i) { l.map = t; l.mapM = m; e.uShOn.value = 1; }
+    hidden.forEach(o => { o.visible = true; }); this.levels.forEach((x, k) => { if (x.group) x.group.visible = !!seen[k] && x !== l; }); this.pivot.rotation.copy(keep[0]); e.uNear.value = keep[1]; e.uScale.value = keep[2]; G.uMinA.value = .004; r.setRenderTarget(keep[3]);
   }
   /** The forest as seen from the branch, drawn once. Out of focus, it is the backdrop for everything from the branch to the needle. */
   surroundings(l) {
