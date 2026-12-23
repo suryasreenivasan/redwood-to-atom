@@ -10,7 +10,7 @@ const light = { uSky: [.58, .70, .60], uGround: [.16, .23, .16], uSun: [2.3, 2.1
 /** Things sink into the dark with depth behind the plane in focus, not with distance from the eye. */
 const DEEP = z => `float clear_(vec3 P,float d){ return exp(min(0.,P.z+${z.toFixed(1)})*uHaze); }`;
 
-export function buildGranum() {
+export function* buildGranum() {
   const g = new THREE.Group(), e = env({ ...light, uHaze: .0021 }, DEEP(40)); g.userData.env = e;
   const cut = { value: 400 }, r = rng(6); g.userData.cut = cut;
   const prof = [[0, -1]]; for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + Math.PI * i / 10; prof.push([1 - .025 + .025 * Math.cos(a), Math.sin(a)]); } prof.push([0, 1]);
@@ -33,6 +33,7 @@ export function buildGranum() {
   const sac = new THREE.CapsuleGeometry(HALF, 760, 6, 12, 60); sac.rotateZ(Math.PI / 2); sac.scale(1, 1, 1); { const p = sac.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * 22); } sac.computeVertexNormals();
   const arms = []; for (const [k, s] of [[-6, 1], [-5, -1], [-3, 1], [-2, -1], [0, -1], [1, 1], [3, -1], [4, 1], [6, -1], [5, 1]]) arms.push({ m: trs(V(s * 612, MID + k * D.repeat, -70 - 40 * r())), d: [1, 1, 1, .15 + .75 * r()] });
   add(g, instances(sac, mat(e, O), arms));
+  yield;
   // enzymes in the stroma (rubisco is about 11 nm across) and the heads of ATP synthase on exposed membranes
   const dots = [], top = MID + 6 * D.repeat + HALF, bottom = MID - 7 * D.repeat - HALF;
   for (let i = 0; i < 2600; i++) { const p = [(r() - .5) * 2000, (r() - .5) * 1100, -r() * 420 - 6]; if (list.some(l => { const q = l.m.elements; return Math.abs(p[1] - q[13]) < 16 && Math.hypot(p[0] - q[12], p[2] - q[14]) < D.R * q[0] + 8; }) || (Math.abs(p[0]) > 200 && p[1] > bottom - 45 && p[1] < top + 45)) continue; const v = .7 + .5 * r(); dots.push({ p, r: 4.6 + 1.6 * r(), c: [.30 * v, .41 * v, .19 * v] }); }
@@ -68,7 +69,7 @@ const helixPoints = (a, b, r = .23, pitch = .54) => { const d = b.clone().sub(a)
 function helices(k) { const { mono, centre } = trimer(), out = []; mono.forEach((c, m) => { const o = c.clone().sub(centre).normalize(), side = V(-o.z, 0, o.x);
   for (const [x, z, tx, tz, h] of [[.42, .1, .9, .5, 2.4], [-.42, -.1, -.9, -.5, 2.4], [.05, .95, .15, .1, 1.7]]) { const at = (s) => c.clone().addScaledVector(side, x + tx * s * .5 - tx * 0).addScaledVector(o, z + tz * s * .4).add(V(0, s * h, 0)); out.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPoints(at(-1), at(1)).map(p => p.multiplyScalar(k))), 220, .085 * k, 6)); } }); return out; }
 
-export function buildMembrane(quality) {             // unit: nm
+export function* buildMembrane(quality) {             // unit: nm
   const g = new THREE.Group(), e = env({ ...light, uHaze: .042 }, DEEP(4)); g.userData.env = e; const r = rng(44), T = trimer();
   const centres = []; for (let k = -3; k <= 3; k++) centres.push([D.y0 + k * D.repeat, 1], [D.y0 + k * D.repeat + D.gap + D.membrane, -1]);
   const heads = [], tails = [], prot = [[], [], []], psii = [[], [], []], oec = [];
@@ -79,11 +80,13 @@ export function buildMembrane(quality) {             // unit: nm
     const near = Math.abs(y) < 14, step = near ? .84 : 1.3;
     for (let x = -56; x < 56; x += step) for (let z = near ? (hero ? .6 : 1.2) : 0; z > (near ? -11 : -5) * (quality < 1 ? .6 : 1); z -= step) { const px = x + (r() - .5) * .35, pz = z + (r() - .5) * .35; if (blobs.some(b => Math.hypot(px - b[0], pz - b[1]) < b[2])) continue; if (hero && Math.hypot(px, pz) < 2.7 && pz > -1) continue;
       for (const l of [1, -1]) { const hy = y + l * (D.membrane / 2 - .24) + (r() - .5) * .16, v = .85 + .3 * r(); heads.push({ p: [px, hy, pz], r: near ? .36 : .5, c: [.78 * v, .53 * v, .27 * v] }); if (near) for (const w of [-.14, .16]) { const a = V(px + w, hy - l * .3, pz + w * .5), b = V(px + w * 2 + (r() - .5) * .35, y + l * .12, pz + (r() - .5) * .4); tails.push({ m: rod(a, b, .075), d: [.70, .64, .43, 0] }); } } } }
+  yield;
   add(g, spheres(e, heads, { spec: .9, rough: .42 }), instances(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true), mat(e, { frag: 'spec=.5; rough=.6; trans=.3;' }), tails));
   const skin = (a, b) => mat(e, { frag: `float tone_=vUv.y; col=mix(${a},${b},tone_)*vData.rgb; ao*=.28+.72*smoothstep(.25,.98,vUv.x); rough=.62; spec=.75; wrap=.12; trans=.18;` });
   const green = skin('vec3(.125,.310,.095)', 'vec3(.245,.470,.150)'), teal = skin('vec3(.070,.270,.265)', 'vec3(.160,.440,.400)'), slate = skin('vec3(.130,.235,.330)', 'vec3(.255,.400,.480)');
   [16, 10, 7].forEach((d, i) => add(g, patches(beadBody(5, d, LHC), green, prot[i], 14, 4.6, 8), patches(beadBody(8, d, CORE), teal, psii[i], 14, 5.2, 8)));
   add(g, patches(beadBody(11, 7, EXTRA, .42), slate, oec, 14, 2, 8));
+  yield;
   const lump = new THREE.IcosahedronGeometry(1, 8), bumpy = { vhead: 'float lumps(vec3 q,float s){ return .84+.26*fbm3(q*2.1+s*40.); }', vert: 'p*=lumps(p,aData.w);' };
   // the hero light-harvesting trimer: helices, pigments and a ghost of its outer surface
   const ribbon = mat(e, { frag: 'col=mix(vec3(.50,.66,.55),vec3(.70,.79,.62),n.y*.5+.5); spec=1.; rough=.4;' }); helices(1).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
@@ -99,7 +102,7 @@ export const BOHR = .529177;                             // angstrom
 export function sampleRadius(n, zeta, r) {             // r^(2n) e^(-2 zeta r) is a gamma distribution: a sum of exponentials
   let s = 0; for (let i = 0; i < 2 * n + 1; i++) s -= Math.log(1 - r()); return s / (2 * zeta) * BOHR; }
 
-export function buildMolecule(quality) {             // unit: angstrom
+export function* buildMolecule(quality) {             // unit: angstrom
   const g = new THREE.Group(), e = env({ uSky: [.55, .64, .64], uGround: [.14, .19, .19], uSun: [2.3, 2.15, 1.75], uExp: 1.05 }); g.userData.env = e;
   const mol = chlorophyll(), T = trimer(), cloud = { value: 0 }; g.userData.cloud = cloud; const R = { C: .34, H: .21, N: .37, O: .36, Mg: .62 };
   const tint = { head: 'uniform float uCloud;', vhead: 'uniform float uShrink;', uniforms: { uCloud: cloud } }, hide = '', thin = 'p.xz*=1.-uShrink; ', dim = 'float dk=mix(1.,.16+.44*exp(min(0.,vPos.z-2.)*.060),uDim)*(1.-uCloud); col*=dk; spec*=dk;', near = { value: 0 }; g.userData.dim = near; tint.uniforms.uDim = near; tint.head += ' uniform float uDim;';
@@ -111,6 +114,7 @@ export function buildMolecule(quality) {             // unit: angstrom
   const far = []; for (const c of T.chl) { if (c.hero || c.p.length() > 3.6) continue; mol.atoms.forEach(a => { if (a.el === 'H') return; const p = at(c, a.p); if (p.z > -4.5) return; /* keep the hero in plain view */ far.push({ p: p.toArray(), r: a.el === 'Mg' ? 1.3 : .85, c: a.el === 'Mg' ? [.95, 1, .55] : [.16, .56, .14] }); }); }
   add(g, spheres(e, far, { ...tint, frag: dim, spec: .5 }));
   const ribbon = mat(e, { ...tint, frag: 'col=mix(vec3(.50,.66,.55),vec3(.70,.79,.62),n.y*.5+.5); spec=1.; rough=.4;' + dim + 'if(uCloud>.97) discard;' }); helices(10).forEach(h => g.add(new THREE.Mesh(h, ribbon)));
+  yield;
   // electron clouds: each dot is one random draw of where an electron could be found
   const p = [], c = [], r = rng(99), CC = { Mg: [.62, 1, .34], N: [.42, .60, 1], C: [.50, .54, .53], O: [1, .42, .34], H: [.9, .9, .9] };
   mol.atoms.forEach((a, i) => { const d = pos[i].length(); if (d > 5.2) return; const per = (a.el === 'Mg' ? 1700 : a.el === 'N' ? 1500 : 620) * quality; for (const [ne, n, z] of SHELLS[a.el]) for (let k = 0; k < ne * per; k++) { const rr = sampleRadius(n, z, r), u = 2 * r() - 1, f = r() * 6.2832, s = Math.sqrt(1 - u * u); p.push(pos[i].x + rr * s * Math.cos(f), pos[i].y + rr * u, pos[i].z + rr * s * Math.sin(f)); const w = n === 1 && a.el !== 'H' ? 1.25 : 1; c.push(...CC[a.el].map(v => v * w)); } });

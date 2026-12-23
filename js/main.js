@@ -1,13 +1,19 @@
 import { World } from './world.js';
+import { settled } from './gfx.js';
 import { STOPS } from './stops.js';
 import { S_MAX, S_MIN, subjectHeight, scaleBar, formatLength, magnification, formatMagnification, comparison, clamp, smooth } from './scale.js';
 
-const $ = id => document.getElementById(id), canvas = $('view'), params = new URLSearchParams(location.search);
+const $ = id => document.getElementById(id), { loading } = window, canvas = $('view'), params = new URLSearchParams(location.search);
 const still = matchMedia('(prefers-reduced-motion: reduce)'), small = Math.min(screen.width, screen.height) < 600;
 const T0 = Math.log(S_MAX), T1 = Math.log(S_MIN), depthOf = s => (T0 - Math.log(s)) / (T0 - T1), sizeOf = d => Math.exp(T0 + (T1 - T0) * d);
 const quality = +params.get('q') || (small ? .55 : 1);
+/** Kept once the page has been painted. */
+const paint = () => new Promise(r => { const t = setTimeout(r, 80); requestAnimationFrame(() => { clearTimeout(t); setTimeout(r); }); });
+if (!document.hidden) await paint(); // the loading screen comes first: starting the graphics card can take a while
 let world;
-try { world = new World(canvas, { quality }); } catch (e) { $('wait').textContent = 'This page needs WebGL, which this browser has turned off or does not support.'; throw e; }
+try { world = new World(canvas, { quality }); } catch (e) { loading.fail('webgl'); throw e; }
+const gl = world.renderer.getContext();
+canvas.addEventListener('webglcontextlost', () => { frozen = true; loading.fail('lost'); });
 
 const view = { d: 0, target: 0, ox: 0, oy: 0, tx: 0, ty: 0 };   // d runs from 0 (forest) to 1 (atom), evenly in powers of ten
 let playing = null, dirty = true, shown = -1, frozen = params.has('still');
@@ -17,7 +23,7 @@ const SHARP = [...new Set((small ? [1.6, 1.3, 1.05, .9, .75] : [2, 1.6, 1.25, 1,
 const LEVELS = SHARP.map(r => [r, 2]).concat([[small ? .75 : .6, 1], [small ? .65 : .5, 0]]), REST = Math.max(0, SHARP.findIndex(r => r <= (small ? 1.6 : 1.25)));
 // Whenever the view comes to rest, the page draws the same picture again and again with slightly different light, eye and pixels, and shows the average.
 const PASSES = small ? 40 : 64, FADE = .24;
-let level = 0, at_rest = false, pass = 0, since = 0, ghost = 0, from = 1;
+let level = frozen ? 0 : FULL, at_rest = false, pass = 0, since = 0, ghost = 0, from = 1;
 const stopD = STOPS.map(s => clamp(depthOf(s.s)));
 
 const ratioOf = l => LEVELS[l][0];
@@ -31,12 +37,14 @@ function play() { if (playing) return stop(); if (view.d > .985) go(0, { instant
 
 // text, scale bar and slider
 STOPS.forEach((s, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-label', s.name); b.onclick = () => go(stopD[i]); li.append(b); $('stops').append(li); });
-function layoutStops() { // evenly in depth, but never closer than one line of text
-  const h = $('stops').clientHeight, gap = Math.min(23, h / STOPS.length), y = stopD.map(d => d * h); for (let i = 1; i < y.length; i++) y[i] = Math.max(y[i], y[i - 1] + gap); let over = y[y.length - 1] - h; for (let i = y.length - 1; i >= 0 && over > 0; i--) { y[i] = Math.min(y[i], h - (y.length - 1 - i) * gap); }
-  [...$('stops').children].forEach((li, i) => { li.style.top = y[i] + 'px'; }); }
+const phone = matchMedia('(max-width:720px),(max-height:480px)');
+function layoutStops() { // evenly in depth, but never closer than one line of text or, on a phone, than a finger needs
+  const h = $('stops').clientHeight, gap = Math.min(phone.matches ? 44 : 23, h / (STOPS.length - 1)), y = stopD.map(d => d * h); for (let i = 1; i < y.length; i++) y[i] = Math.max(y[i], y[i - 1] + gap); let over = y[y.length - 1] - h; for (let i = y.length - 1; i >= 0 && over > 0; i--) { y[i] = Math.min(y[i], h - (y.length - 1 - i) * gap); }
+  $('stops').style.setProperty('--row', gap + 'px'); [...$('stops').children].forEach((li, i) => { li.style.top = y[i] + 'px'; }); }
+$('more').onclick = () => { const open = document.body.classList.toggle('reading'); $('more').setAttribute('aria-expanded', open); };
 let swapTimer;
 function hud() {
-  const s = sizeOf(view.d), H = subjectHeight(world.H), max = Math.min(190, innerWidth * .4), bar = scaleBar(H, world.h, max);
+  const s = sizeOf(view.d), H = subjectHeight(world.H), max = Math.min(190, innerWidth * (phone.matches && innerWidth > innerHeight ? .16 : .4)), bar = scaleBar(H, world.h, max);
   $('bar').firstElementChild.style.width = bar.px + 'px'; $('barLabel').textContent = formatLength(bar.metres);
   $('like').textContent = comparison(bar.metres).replace(/^./, c => c.toUpperCase()); $('mag').textContent = formatMagnification(magnification(H, world.h));
   if (document.activeElement !== $('zoom') || !dragging) $('zoom').value = Math.round(view.d * 1000); $('zoom').setAttribute('aria-valuetext', `${formatLength(s)} across`);
@@ -95,13 +103,28 @@ function adapt(raw) {
   else if (avg > 1 / 32) { if (climbed) { climbs++; climbed = 0; } n = slow = 0; if (level < floor) { dropped = avg; setLevel(Math.min(floor, level + (avg > 1 / 26 && level < FULL - 1 ? 2 : 1))); } }
   else if (n >= 72) { climbed = dropped = 0; if (level > 0 && climbs < 4 && avg * cost(level - 1) / cost(level) < .0225) { climbed = 1; setLevel(level - 1); } n = slow = 0; }
 }
-/** Time two pictures of the forest and start at the level that should reach about 40 a second. */
-function startLevel() {
-  const gl = world.renderer.getContext(), px = new Uint8Array(4), once = () => { const t = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
-  for (let i = 0; i < 4; i++) once(); const t = Math.min(once(), once(), once()); let l = 0; while (l < FULL && t * cost(l) > 28) l++; setLevel(l);
+// Loading. Everything is made here, in the page, so it is done in steps and the page is painted in between.
+let painted = performance.now(), steps = 0;
+/** Let the page be painted, unless it just was. A hidden page is not painted, so there is nothing to wait for. */
+async function breathe() {
+  if (!document.hidden && performance.now() - painted > 40) { await paint(); painted = performance.now(); }
+  if (gl.isContextLost()) throw new Error('The graphics context was lost.');
 }
-resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at); draw(); if (!frozen) startLevel(); label(); $('wait').classList.add('gone');
-// build the deeper levels in the background, nearest first
-(async () => { for (const l of world.levels) { if (l.ready) continue; await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 900 })); await world.ahead(l); } dirty = true; document.body.dataset.ready = '1'; })();
-requestAnimationFrame(frame);
-window.journey = { world, LEVELS, get level() { return level; }, setLevel, view, stopD, STOPS, sizeOf, depthOf, go, advance, draw, hud, freeze: v => { frozen = v; } };
+const part = next => { if (next) loading.step(steps++, next); return breathe(); };
+/** Time some pictures of the forest and start at the level that should reach about 40 a second. The first ones are small, and a device that is slow even at those is not asked for more. */
+async function startLevel() {
+  let t; for (const name of ['The first picture', 'Finding the right sharpness']) { await part(name); const from = performance.now(); draw(); await settled(world.renderer); t = performance.now() - from; }
+  if (t > 45) return; setLevel(0); const px = new Uint8Array(4), best = [];
+  for (let i = 0; i < 4; i++) { await breathe(); const from = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) best.push(performance.now() - from); }
+  t = Math.min(...best); let l = 0; while (l < FULL && t * cost(l) > 28) l++; setLevel(l);
+}
+async function start() {
+  resize(); layoutStops(); const at = parseFloat(params.get('at')); if (at >= 0) view.d = view.target = clamp(at);
+  await world.ahead(world.levels[0], part); if (frozen) draw(); else await startLevel();
+  draw(); label(); loading.finish(); requestAnimationFrame(frame);
+  window.journey = { world, LEVELS, get level() { return level; }, setLevel, view, stopD, STOPS, sizeOf, depthOf, go, advance, draw, hud, freeze: v => { frozen = v; }, get steps() { return steps; } };
+}
+start().then(async () => { // the deeper levels follow in the background, nearest first
+  for (const l of world.levels) { if (l.ready) continue; await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 900 })); await world.ahead(l, breathe); }
+  dirty = true; document.body.dataset.ready = '1';
+}).catch(e => { if (gl.isContextLost()) return loading.fail('lost'); if (!window.journey) loading.fail('broke'); throw e; });

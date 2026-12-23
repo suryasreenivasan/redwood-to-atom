@@ -1,5 +1,5 @@
 // Inside the leaf. Unit: micrometre. Origin: a thylakoid membrane inside the hero chloroplast.
-import { THREE, V, env, mat, instances, patches, paint, spheres, trs, aim, euler, add } from '../gfx.js';
+import { THREE, V, env, mat, instances, patches, painting, once, spheres, trs, aim, euler, add } from '../gfx.js';
 import { rng } from '../scale.js';
 
 export const CHL = { x: 2.7, y: 1.12, z: 1.9 };             // half-axes of the hero chloroplast
@@ -12,10 +12,11 @@ export const OUTSIDE = /* glsl */`
  float dot_=texture2D(tDots,(vObj.xz*2.7+vData.a*17.)*.0625).r,rim_=1.-abs(dot(n,v));
  col=mix(vec3(.215,.415,.070),vec3(.105,.270,.035),dot_*.55)*vData.rgb; col=mix(col,vec3(.36,.56,.13),pow(rim_,2.5)*.65); col*=.88+.24*vn3(vPos*.55); rough=.6; spec=.38; wrap=.45; trans=.85; tint=vec3(1.1,1.2,.45); `;
 /** The grains, sixteen by sixteen, worked out once. */
-const DOTS = r => ({ head: 'uniform sampler2D tDots; ', uniforms: { tDots: { value: paint(r, 512, 512, 'vec2 q=uv*16.,i=floor(q); float d=0.; for(int k=0;k<9;k++){ vec2 g=i+vec2(k%3-1,k/3-1),c=g+.15+.7*h22(mod(g,16.)); d=max(d,(.6+.4*h21(mod(g,16.)+7.))*(1.-smoothstep(.05,.55,length(q-c)))); } o=vec4(d);') } } });
+const dotTexture = once(r => painting(r, 512, 512, 'vec2 q=uv*16.,i=floor(q); float d=0.; for(int k=0;k<9;k++){ vec2 g=i+vec2(k%3-1,k/3-1),c=g+.15+.7*h22(mod(g,16.)); d=max(d,(.6+.4*h21(mod(g,16.)+7.))*(1.-smoothstep(.05,.55,length(q-c)))); } o=vec4(d);')), DOTS = r => ({ head: 'uniform sampler2D tDots; ', uniforms: { tDots: { value: dotTexture(r) } } });
 /** Depth of clear water and protoplasm: things sink into the light behind them with distance from the plane in focus. */
 const DEEP = (z, k) => `float clear_(vec3 P,float d){ return exp(min(0.,P.z-${z.toFixed(2)})*uHaze)*(1.-smoothstep(${(z + 4 * k).toFixed(2)},${(z + 14 * k).toFixed(2)},P.z)*.35); }`;
-export function buildCell(quality, renderer) {
+export function* buildCell(quality, renderer) {
+  yield* dotTexture.parts(renderer);
   const g = new THREE.Group(), e = env({ uSky: [.50, .62, .36], uGround: [.24, .34, .13], uSun: [2.3, 2.2, 1.5], uHaze: .030, uExp: 1.05 }, DEEP(1, 1)); g.userData.env = e;
   e.uNear.value.set(.12, .5);
   const r = rng(9), cells = [{ c: V(-1.5, 15.2, -5), r: V(19, 16.6, 16), hero: 1 }];
@@ -31,6 +32,7 @@ export function buildCell(quality, renderer) {
       if (placed.some(o => o.distanceTo(at) < 3.5)) continue; placed.push(at);
       const v = .82 + .36 * r(), t = aim(nn).multiply(euler((r() - .5) * .3, r() * 6.28, (r() - .5) * .3)); chl.push({ m: trs(at, t, V(.80 + .34 * r(), .85 + .35 * r(), .84 + .3 * r())), d: [v * (.92 + .2 * r()), v, v * .9, r()] });
       if (i % 3 === 0) { const mp = c.c.clone().add(p.clone().multiplyScalar(.87).add(V((r() - .5) * 4, (r() - .5) * 4, (r() - .5) * 4))); if (mp.length() > 5) mito.push({ m: trs(mp, euler(r() * 6, r() * 6, 0), .8 + .4 * r()), d: [1, 1, 1, r()] }); } } }
+  yield;
   const skin = mat(e, { ...DOTS(renderer), frag: OUTSIDE }), close = c => { const a = c.m.elements; return Math.hypot(a[12], a[13], a[14]) < 26; };
   add(g, instances(lens, skin, chl.filter(close)), patches(chloroplastGeometry(6), skin, chl.filter(c => !close(c)), 30, 3, 30), instances(mg, mat(e, { frag: 'col=mix(vec3(.58,.36,.20),vec3(.76,.54,.33),vn3(vPos*4.)); wrap=.4; trans=.5; rough=.5;' }), mito));
   const kern = instances(new THREE.SphereGeometry(1, 36, 24), mat(e, { transparent: true, depthWrite: false, side: THREE.FrontSide, frag: 'float f=1.-abs(dot(n,v)); float s=fbm3(vObj*3.4+vData.a*9.); col=mix(vec3(.46,.33,.62),vec3(.61,.47,.76),smoothstep(.25,.75,s)); n=bump(n,s*.10); float nu=length(vObj-vec3(.22,.12,.30)+.1*s); col=mix(vec3(.30,.16,.46),col,smoothstep(.24,.42,nu)); col=mix(col,vec3(.80,.76,.90),pow(f,3.)*.7); alpha=.86+.14*f; wrap=.4; trans=.5; tint=vec3(1.,.85,1.1); rough=.5; spec=.4;' }), nuc);
@@ -42,7 +44,8 @@ export function buildCell(quality, renderer) {
 }
 
 /** The hero chloroplast, cut open. Unit: micrometre. */
-export function buildChloroplast(quality, renderer) {
+export function* buildChloroplast(quality, renderer) {
+  yield* dotTexture.parts(renderer);
   const g = new THREE.Group(), e = env({ uSky: [.95, 1.10, .76], uGround: [.40, .54, .27], uSun: [2.5, 2.35, 1.6], uHaze: .75, uExp: 1.2 }, 'float clear_(vec3 P,float d){ return exp(min(0.,P.z+.12)*uHaze); }'); g.userData.env = e;
   const cut = { value: 3 }; g.userData.cut = cut; const r = rng(31), dots = DOTS(renderer), C = { head: dots.head + 'uniform float uCut;', uniforms: { ...dots.uniforms, uCut: cut } };
   const outer = chloroplastGeometry(48), shell = (k, frag) => instances(outer, mat(e, { ...C, frag }), [{ m: trs(V(0, -.05, 0), null, k), d: [1, 1, 1, .2] }]);
@@ -57,6 +60,7 @@ export function buildChloroplast(quality, renderer) {
   // first the stacks that touch the cut, packed as tightly as in a section through a spinach leaf; then the ones behind
   for (let i = 0; i < 26000 && grana.length < 330; i++) { const front = i < 17000, R = .15 + r() * .12, c = { x: (r() * 2 - 1) * 2.55, y: (r() * 2 - 1) * .98, z: front ? -(R + .01 + .10 * r()) : -.7 - r() * .95, r: R, h: .0157 * Math.floor(4 + (i < 6000 ? 7 : 0) + 13 * Math.pow(r(), 1.6)) };
     if (![1, -1].every(k => inside(c.x + k * c.r, c.y + flow(c.x) + k * c.h / 2, c.z, .84) && inside(c.x - k * c.r, c.y + flow(c.x) + k * c.h / 2, c.z, .84)) || clash(c, front ? 1.03 : 1.05)) continue; grana.push(c); }
+  yield;
   const prof = [[0, -.5], [.96, -.5], [1, -.46], [1, .46], [.96, .5], [0, .5]].map(p => new THREE.Vector2(...p)), cyl = new THREE.LatheGeometry(prof, 32);
   add(g, instances(cyl, mat(e, { frag: `float y=vObj.y*vData.g/.0157+vData.r; float px=fwidth(y); float s=smoothstep(.24,.40,abs(fract(y)-.5)); s=mix(s,.42,smoothstep(.35,.9,px));
     vec3 a=vec3(.185,.390,.085)*(.75+.5*vData.a),b=vec3(.030,.095,.020); float gr=vn2(vec2(atan(vObj.x,vObj.z)*18.+floor(y)*7.,floor(y))); col=abs(vObj.y)<.47?mix(a*(.82+.36*gr),b,s):a*1.05*(.78+.44*vn2(vPos.xz*75.)); ao*=abs(vObj.y)<.47?1.-.45*s:.85; rough=.6; spec=.6; wrap=.2; trans=.25;` }), grana.map((c, i) => ({ m: trs(V(c.x, c.y + (i ? flow(c.x) : 0), c.z), i ? euler((r() - .5) * .10, 0, lean(c.x) + (r() - .5) * .16) : null, V(c.r, c.h, c.r)), d: [c.y / .0157 + .822, c.h, 1, r()] }))));
@@ -67,6 +71,7 @@ export function buildChloroplast(quality, renderer) {
     if(length(vPos.xz-vec2(0.,-.25))<.245&&abs(vPos.y)<.12) discard; for(int i=0;i<2;i++){ vec3 c=i==0?vec3(-1.32,.22,-.1):vec3(1.36,-.38,-.12),s=i==0?vec3(.55,.215,.37):vec3(.43,.165,.33); if(length((vPos-c)/s)<1.) discard; } col=mix(vec3(.150,.300,.070),vec3(.100,.225,.050),vData.a)*(.8+.4*vn2(vPos.xz*60.)); float ed=1.-smoothstep(0.,.014,.02-vPos.z); ed=max(ed,(1.-smoothstep(.47,.478,k))*.6); col=mix(col,vec3(.30,.47,.14),ed); ao*=.65+.35*ed; rough=.7; spec=.4; trans=.4;` }), sheets));
   const ball = new THREE.SphereGeometry(1, 36, 24);
   add(g, instances(ball, mat(e, { frag: 'float s=vn3(vPos*9.); col=mix(vec3(.72,.73,.60),vec3(.84,.84,.74),s); n=bump(n,s*.02); rough=.5; spec=.7; trans=.5; tint=vec3(1.,1.,.8);' }), starch.map(s => ({ m: trs(s.p, euler(0, 0, .06), s.s), d: [1, 1, 1, 0] }))));
+  yield;
   const free = (p, m) => !grana.some(c => Math.hypot(c.x - p.x, c.z - p.z) < c.r + m && Math.abs(c.y - p.y) < c.h / 2 + m) && !starch.some(s => ((p.x - s.p.x) / (s.s.x + m)) ** 2 + ((p.y - s.p.y) / (s.s.y + m)) ** 2 + ((p.z - s.p.z) / (s.s.z + m)) ** 2 < 1);
   const glob = []; for (let i = 0; i < 900 && glob.length < 30; i++) { const p = V((r() * 2 - 1) * 2.3, (r() * 2 - 1) * .85, -.03 - r() * .3); if (inside(p.x, p.y, p.z, .75) && free(p, .05)) glob.push({ m: trs(p, null, .024 + r() * .026), d: [1, 1, 1, 0] }); }
   add(g, instances(ball, mat(e, { frag: 'col=vec3(.58,.42,.12); rough=.35; trans=.6; tint=vec3(1.3,1.,.5);' }), glob));
