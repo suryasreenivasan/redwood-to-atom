@@ -64,7 +64,7 @@ export function buildForest(quality, renderer) {
   const cardOf = (a, b) => { const c = new THREE.PlaneGeometry(BOUGH.w, BOUGH.h, a, b); c.translate(BOUGH.w / 2, 0, 0); return c; }, card = cardOf(4, 1), farCard = cardOf(2, 1);
   const crown = (extra = {}) => boughMaterial(e, renderer, { ...extra,
     vert: 'float ux=p.x/4.2; bool fl=aData.w<=.5; if(fl) p.z-=.62*ux*ux+.10*p.y*p.y; else { p.y-=.95+.35*ux*ux; p.z+=.35*sin(ux*2.6+aData.w*30.)*ux; } p.y+=(fl?0.:1.)*sin(uTime*.7+aData.w*40.)*.012*p.x; p.z+=sin(uTime*.6+aData.w*50.)*.012*p.x; nn=fl?normalize(vec3(.30*ux,.2*p.y,1.)):nn; ' + (extra.vert || ''),
-    frag: 'ao*=mix(.30,1.,smoothstep(0.,.75,vUv.x))*(.35+.75*vData.b); col*=.92; trans=.50; tint=vec3(1.02,1.12,.42); n=normalize(n+uUp*.45);' + (extra.frag || '') });
+    frag: 'ao*=mix(.30,1.,smoothstep(0.,.75,vUv.x))*(.35+.75*vData.b); col*=.92; trans=.40*(.55+.75*tuft); tint=vec3(.92,1.12,.36); n=normalize(n+uUp*.38);' + (extra.frag || '') });
   const nearK = { value: 1 }; g.userData.nearK = nearK;
   const crownMat = crown(), far = x => x.m.elements[14] < -60 || Math.abs(x.m.elements[12]) > 70; add(g, patches(card, crownMat, cards.filter(x => !far(x)), 28, 6, 34), patches(farCard, crownMat, cards.filter(far), 60, 6, 45), instances(card, crown({ head: 'uniform sampler2D tC,tN; varying vec3 vT; uniform float uNearK;', uniforms: { uNearK: nearK }, frag: 'alpha*=uNearK;' }), close));
   // the ground

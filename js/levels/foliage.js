@@ -125,7 +125,7 @@ const TUFTS = 'float tuft=.56*vn3(vPos*vec3(1.05,1.5,1.05)+vData.a*17.)+.44*vn3(
 /** Bough cards: x along the limb. vUv.x runs outwards. Data: brightness, warmth, sky share, seed. */
 export const boughMaterial = (e, r, { frag = '', vert = '', ...o } = {}) => { const a = boughAtlas(r); return mat(e, { ...CARD, ...o, uniforms: { tC: { value: a.c }, tN: { value: a.n }, ...o.uniforms },
   vert: 'vT=mat3(modelViewMatrix)*instanceMatrix[0].xyz; ' + vert,
-  frag: LEAFCARD('vec2((floor(fract(vData.a*9.)*1.999)+vUv.x*.99+.005)*.5,(step(vData.a,.5)+vUv.y*.98+.01)*.5)', '2048.', TUFTS) + 'col=t.rgb*mix(1.,.34+1.22*tuft,.45+.55*lod); col*=mix(vec3(1.),mix(vec3(.90,.98,1.04),vec3(1.12,1.04,.80),tuft),lod); n=normalize(n+uUp*(tuft-.42)*1.1*lod); col*=vData.r*mix(vec3(.92,1.,1.02),vec3(1.10,1.02,.72),vData.g); if(!front&&vData.a<=.5) col=mix(col,vec3(dot(col,vec3(.33)))*vec3(.94,1.20,.98),.22); rough=.7; spec=.12; ' + frag }); };
+  frag: LEAFCARD('vec2((floor(fract(vData.a*9.)*1.999)+vUv.x*.99+.005)*.5,(step(vData.a,.5)+vUv.y*.98+.01)*.5)', '2048.', TUFTS) + 'col=t.rgb*mix(1.,.34+1.22*tuft,.45+.55*lod); col*=mix(vec3(1.),mix(vec3(.90,.98,1.04),vec3(1.12,1.04,.80),tuft),lod); n=normalize(n+uUp*(tuft-.42)*1.1*lod); col*=vData.r*mix(vec3(.92,1.,1.02),vec3(1.10,1.02,.72),vData.g); if(!front&&vData.a<=.5) col=mix(col,vec3(dot(col,vec3(.33)))*vec3(.94,1.20,.98),.14)*.84; rough=.7; spec=.12; ' + frag }); };
 
 /** Bark: rgb = slope across, slope up, height; a = weathering. One tile is about 1.7 m around and 6.4 m tall. */
 export const barkTexture = r => once(r, 'bark', () => {
@@ -142,7 +142,7 @@ export const barkTexture = r => once(r, 'bark', () => {
 export const TRUNK = { x: -4.4, z: -4.6, r: 1.35 };       // the hero tree at the height of the branch, metres
 /** Strips and strings of bark, from the same texture at a finer scale, lying a little askew. */
 const CLOSE = `vec2 cu=vec2(ba*31.+.05*vPos.y+.22*vn2(vec2(ba*40.,vPos.y*.9)),vPos.y/1.35); vec4 c2=texture2D(tBark,cu,-.6),c3=texture2D(tBark,cu*vec2(3.1,2.3)+.37,-.4); float s2=smoothstep(.10,.62,c2.z),s3=smoothstep(.12,.60,c3.z);
- col*=(.50+.36*s2+.30*s3)*(.86+.34*c2.w); col=mix(col,col*vec3(1.22,.92,.74),(1.-s2)*.55); n=normalize(n+bt*((c2.x-.5)*1.5+(c3.x-.5)*.9)+bu*((c2.y-.5)*1.1+(c3.y-.5)*.6)); ao*=.66+.24*s2+.14*s3;`;
+ col*=(.50+.36*s2+.30*s3)*(.86+.34*c2.w)*vec3(1.13,.97,.87); col=mix(col,col*vec3(1.22,.92,.74),(1.-s2)*.55); n=normalize(n+bt*((c2.x-.5)*1.5+(c3.x-.5)*.9)+bu*((c2.y-.5)*1.1+(c3.y-.5)*.6)); ao*=.66+.24*s2+.14*s3;`;
 /** Bark shading. Needs tBark; `centre` is the trunk's axis (x, z). k: strength of the relief. close: add the single fibres seen from a few metres. */
 export const bark = (centre, k = 1, close = false) => /* glsl */`
  float ba=atan(vPos.x-${centre}.x,vPos.z-${centre}.y)*.15915494; vec4 bk=texture2D(tBark,vec2(ba*5.+vData.a*3.,vPos.y/6.4+vData.a*7.),-.4); vec3 bu=toView(vec3(0.,1.,0.)),bt=normalize(cross(bu,n));

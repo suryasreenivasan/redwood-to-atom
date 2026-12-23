@@ -1,6 +1,6 @@
 # Comparison log
 
-The first version is described first, and the graphics upgrade that followed it [further down](#graphics-upgrade).
+The first version comes first, then the [graphics upgrade](#graphics-upgrade) that followed it and the [second one](#second-graphics-upgrade).
 
 ## First version
 
@@ -85,3 +85,41 @@ There are seven quality levels. The page times the forest to pick the first one,
 - The bark plates are cleaner and more regular than real bark, which also has moss, scars and burns.
 - The first visit takes about 3 seconds longer, while the browser prepares the new shaders.
 - Granum and membrane are still the slowest stops, at about 25 to 35 pictures a second.
+
+## Second graphics upgrade
+
+Before is the version above. After is the new one, once the picture has been refined.
+
+![Forest, before and after](before-after/2-forest.jpg)
+![Tree, before and after](before-after/2-tree.jpg)
+![Branch, before and after](before-after/2-branch.jpg)
+![Granum, before and after](before-after/2-granum.jpg)
+
+| What looked wrong | What changed |
+|---|---|
+| From far away each bough was one smooth brush stroke, like stacked shelves | The needles blur away at that distance, but the tufts they grow in should not. Tufts and the dark gaps between them are put back |
+| Sky showed in slits beside the trunks | Shaded sprays now hang behind each trunk |
+| Bark like painted stripes. A first try was worse: dark, with orange flecks | Narrow furrows with stringy edges, cinnamon under weathered grey, and single fibres close up. Some trees have old burns at the foot |
+| Shade was only an estimate | When you stop, the page draws the view up to 64 more times and shows the average. Each pass moves the picture by part of a pixel and the eye by part of a lens, and every second pass lights the scene from a new point of the sky, with its own shadows |
+| The granum looked ruled | Its discs vary in width, sit a little askew and bend together |
+
+### Speed
+
+Same laptop, with other programs running. Milliseconds per picture.
+
+| | Before | After |
+|---|---|---|
+| The running page, choosing its own quality level | 25.8, mostly at its lowest level | 25.1, mostly at 60 to 72% sharpness with all effects |
+| Fixed quality, all 13 stops, in turn | 59.6 | 58.1 |
+| Forest only, fixed quality | 68.5 | 75.4 |
+| Granum only, fixed quality | 104 | 91.2 |
+| First picture, first visit (seconds) | 8.3 | 9.1 |
+
+The laptop was busy, so compare the columns with each other and not with the earlier table. Shadow lookups are now written so that the graphics card can skip the ones it does not need. Computers that are fast enough now also get sharper levels, up to twice the screen's basic resolution; this laptop does not reach them, so they were not timed.
+
+### Still not right
+
+- A few boughs that face the sun still look pale and flat at 14 m.
+- On this laptop a stopped picture takes several seconds to finish, though most of the change comes in the first two or three.
+- The wind stops while a picture is refined.
+- The forest view costs about 10% more than before.

@@ -36,7 +36,7 @@ With "reduce motion" turned on in your system, stops switch without the flight.
 - **An honest scale bar.** It is computed from the camera, at the surface you are looking at. This is a perspective view, so things nearer or farther than that surface look larger or smaller than the bar says.
 - **Chemistry in code.** Chlorophyll is grown atom by atom from bond lengths and angles. The electron clouds are random draws from each atom's shells.
 - **Light.** Every level has a sun with shadows, soft shade in corners, light through leaves and blur out of focus. In the forest, sunbeams are followed through the mist.
-- **Speed.** Atoms and lipids are flat squares shaded as spheres. The page picks one of seven quality levels and changes it as it goes, then draws one full-quality picture when you stop. `?q=0.4` forces a lighter version.
+- **Speed.** Atoms and lipids are flat squares shaded as spheres. The page picks a quality level that suits the computer and changes it as it goes. When you stop, it keeps refining the picture for a few seconds, with light from many points of the sky. `?q=0.4` forces a lighter version.
 
 ## How accurate is it?
 
